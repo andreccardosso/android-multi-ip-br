@@ -37,6 +37,16 @@ public final class VpnManager {
         return state.name();
     }
 
+    public static synchronized void validateConfig(String configText) throws Exception {
+        if (configText == null || configText.trim().isEmpty()) throw new IllegalArgumentException("Arquivo vazio.");
+        Config.parse(new ByteArrayInputStream(configText.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    public static synchronized String getState(Context context) {
+        try { return backend == null ? "DOWN" : backend.getState(TUNNEL).name(); }
+        catch (Exception ignored) { return "UNKNOWN"; }
+    }
+
     public static synchronized boolean isConnected(Context context) {
         try { return backend != null && backend.getState(TUNNEL) == Tunnel.State.UP; }
         catch (Exception ignored) { return false; }
