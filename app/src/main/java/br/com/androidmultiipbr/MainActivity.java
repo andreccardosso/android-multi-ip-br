@@ -74,11 +74,23 @@ public class MainActivity extends Activity {
             NetworkCapabilities caps = active == null ? null : connectivityManager.getNetworkCapabilities(active);
             boolean connected = caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
             boolean validated = caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
-            boolean wifi = caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI);
-            boolean mobile = caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR);
             boolean vpn = caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN);
+            // O Android apresenta a VPN como rede padrão; consulte também as demais
+            // redes para identificar o transporte físico que continua por baixo do túnel.
+            boolean wifi = false;
+            boolean mobile = false;
+            Network[] networks = connectivityManager.getAllNetworks();
+            for (Network network : networks) {
+                NetworkCapabilities networkCaps = connectivityManager.getNetworkCapabilities(network);
+                if (networkCaps == null || !networkCaps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) continue;
+                if (networkCaps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) continue;
+                if (networkCaps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) wifi = true;
+                if (networkCaps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) mobile = true;
+            }
             boolean metered = connectivityManager.isActiveNetworkMetered();
-            String type = vpn ? "VPN" : wifi ? "Wi-Fi" : mobile ? "Dados móveis" : connected ? "Outra rede" : "Sem conexão";
+            String type = vpn ? (wifi && mobile ? "VPN (Wi-Fi + dados móveis)" :
+                wifi ? "VPN sobre Wi-Fi" : mobile ? "VPN sobre dados móveis" : "VPN") :
+                wifi ? "Wi-Fi" : mobile ? "Dados móveis" : connected ? "Outra rede" : "Sem conexão";
             String localIp = "Indisponível";
             String localIpv6 = "Indisponível";
             if (active != null) {
@@ -370,24 +382,38 @@ public class MainActivity extends Activity {
         webView.evaluateJavascript(js, null);
     }
 
-    private void notifyNetworkChanged() {
-        if (webView != null) webView.evaluateJavascript(
-            "window.refreshAndroidNetwork && window.refreshAndroidNetwork();", null);
+    private void notifyNetworkChanged(boolean refreshPublicIp) {
+        if (webView != null) {
+            webView.evaluateJavascript(
+                "window.refreshAndroidNetwork && window.refreshAndroidNetwork();", null);
+            if (refreshPublicIp) {
+                webView.evaluateJavascript(
+                    "window.AndroidNetwork && AndroidNetwork.refreshPublicIp();", null);
+            }
+        }
     }
 
     private void registerNetworkMonitor() {
         try {
             networkCallback = new ConnectivityManager.NetworkCallback() {
-                @Override public void onAvailable(Network network) { runOnUiThread(() -> notifyNetworkChanged()); }
-                @Override public void onLost(Network network) { runOnUiThread(() -> notifyNetworkChanged()); }
+                @Override public void onAvailable(Network network) {
+                    runOnUiThread(() -> notifyNetworkChanged(true));
+                }
+                @Override public void onLost(Network network) {
+                    runOnUiThread(() -> notifyNetworkChanged(true));
+                }
                 @Override public void onCapabilitiesChanged(Network network, NetworkCapabilities caps) {
-                    runOnUiThread(() -> notifyNetworkChanged());
+                    runOnUiThread(() -> notifyNetworkChanged(true));
                 }
                 @Override public void onLinkPropertiesChanged(Network network, LinkProperties properties) {
-                    runOnUiThread(() -> notifyNetworkChanged());
+                    runOnUiThread(() -> notifyNetworkChanged(false));
                 }
             };
-            connectivityManager.registerDefaultNetworkCallback(networkCallback);
+            // Observa redes físicas e VPN, não apenas a rede padrão do aparelho.
+            android.net.NetworkRequest request = new android.net.NetworkRequest.Builder()
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .build();
+            connectivityManager.registerNetworkCallback(request, networkCallback);
         } catch (Exception ignored) {}
     }
 
