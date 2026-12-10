@@ -164,16 +164,16 @@ public class MainActivity extends Activity {
         String js = "(function(){if(document.getElementById('native-network-status'))return;" +
             "var p=document.createElement('section');p.id='native-network-status';" +
             "p.style.cssText='margin:14px;padding:14px;border:1px solid #e02028;border-radius:12px;background:#171717;color:#fff;font:14px Arial,sans-serif;';" +
-            "p.innerHTML='<div style="color:#e02028;font-weight:bold;margin-bottom:8px">DIAGNÓSTICO NATIVO DE REDE</div>'+" +
-            "'<div id="nns-type">Rede: verificando...</div>'+" +
-            "'<div id="nns-status" style="margin-top:6px">Internet: verificando...</div>'+" +
-            "'<div id="nns-ip" style="margin-top:6px;color:#aaa">IP local: —</div>'+" +
-            "'<div id="nns-ip6" style="margin-top:5px;color:#aaa">IPv6 local: —</div>'+" +
-            "'<div id="nns-public" style="margin-top:5px;color:#aaa">IP público: ainda não consultado</div>'+" +
-            "'<div id="nns-links" style="margin-top:7px;color:#aaa;font-size:12px">Wi-Fi: — | Dados móveis: — | VPN: —</div>'+" +
-            "'<button id="nns-ip-btn" style="margin-top:12px;margin-right:7px;padding:10px 12px;border:0;border-radius:8px;background:#333;color:white;font-weight:bold">ATUALIZAR IP</button>'+" +
-            "'<button id="nns-vpn-btn" style="margin-top:12px;padding:10px 12px;border:0;border-radius:8px;background:#e02028;color:white;font-weight:bold">PREPARAR VPN</button>'+" +
-            "'<div id="nns-vpn-status" style="margin-top:8px;color:#aaa">VPN: aguardando autorização</div>';" +
+            "p.innerHTML=`<div style='color:#e02028;font-weight:bold;margin-bottom:8px'>DIAGNÓSTICO NATIVO DE REDE</div>" +
+            "<div id='nns-type'>Rede: verificando...</div>" +
+            "<div id='nns-status' style='margin-top:6px'>Internet: verificando...</div>" +
+            "<div id='nns-ip' style='margin-top:6px;color:#aaa'>IP local: —</div>" +
+            "<div id='nns-ip6' style='margin-top:5px;color:#aaa'>IPv6 local: —</div>" +
+            "<div id='nns-public' style='margin-top:5px;color:#aaa'>IP público: ainda não consultado</div>" +
+            "<div id='nns-links' style='margin-top:7px;color:#aaa;font-size:12px'>Wi-Fi: — | Dados móveis: — | VPN: —</div>" +
+            "<button id='nns-ip-btn' style='margin-top:12px;margin-right:7px;padding:10px 12px;border:0;border-radius:8px;background:#333;color:white;font-weight:bold'>ATUALIZAR IP</button>" +
+            "<button id='nns-vpn-btn' style='margin-top:12px;padding:10px 12px;border:0;border-radius:8px;background:#e02028;color:white;font-weight:bold'>PREPARAR VPN</button>" +
+            "<div id='nns-vpn-status' style='margin-top:8px;color:#aaa'>VPN: aguardando autorização</div>`;" +
             "window.onAndroidVpnPermissionResult=function(ok){var s=document.getElementById('nns-vpn-status');if(s){s.textContent=ok?'VPN: autorização concedida; falta configurar servidor':'VPN: autorização não concedida';s.style.color=ok?'#38c879':'#ff5b5b';}};" +
             "window.onAndroidPublicIp=function(ip){var e=document.getElementById('nns-public');if(e){e.textContent=ip?'IP público: '+ip:'IP público: falha na consulta';e.style.color=ip?'#38c879':'#ff5b5b';}};" +
             "var target=document.querySelector('main')||document.body;target.insertBefore(p,target.firstChild);" +
@@ -190,7 +190,6 @@ public class MainActivity extends Activity {
             "window.nnsTimer=setInterval(window.refreshAndroidNetwork,3000);window.nnsIpTimer=setInterval(function(){AndroidNetwork.refreshPublicIp();},60000);})();";
         webView.evaluateJavascript(js, null);
     }
-
     private void notifyNetworkChanged() {
         if (webView != null) webView.evaluateJavascript(
             "window.refreshAndroidNetwork && window.refreshAndroidNetwork();", null);
