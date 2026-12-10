@@ -3,6 +3,8 @@ package br.com.androidmultiipbr;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
@@ -34,6 +36,8 @@ public class MainActivity extends Activity {
     private WebView webView;
     private ConnectivityManager connectivityManager;
     private ConnectivityManager.NetworkCallback networkCallback;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private Runnable pendingIpRefresh;
     private final ExecutorService networkExecutor = Executors.newSingleThreadExecutor();
     private final ExecutorService vpnExecutor = Executors.newSingleThreadExecutor();
     private String wireGuardConfig = "";
@@ -382,14 +386,24 @@ public class MainActivity extends Activity {
         webView.evaluateJavascript(js, null);
     }
 
+    private void schedulePublicIpRefresh() {
+        if (pendingIpRefresh != null) mainHandler.removeCallbacks(pendingIpRefresh);
+        pendingIpRefresh = () -> {
+            pendingIpRefresh = null;
+            if (webView != null) {
+                webView.evaluateJavascript(
+                    "window.AndroidNetwork && AndroidNetwork.refreshPublicIp();", null);
+            }
+        };
+        // Agrupa vários eventos de rede próximos em uma única consulta de IP.
+        mainHandler.postDelayed(pendingIpRefresh, 1800);
+    }
+
     private void notifyNetworkChanged(boolean refreshPublicIp) {
         if (webView != null) {
             webView.evaluateJavascript(
                 "window.refreshAndroidNetwork && window.refreshAndroidNetwork();", null);
-            if (refreshPublicIp) {
-                webView.evaluateJavascript(
-                    "window.AndroidNetwork && AndroidNetwork.refreshPublicIp();", null);
-            }
+            if (refreshPublicIp) schedulePublicIpRefresh();
         }
     }
 
@@ -428,6 +442,8 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if (pendingIpRefresh != null) mainHandler.removeCallbacks(pendingIpRefresh);
+        pendingIpRefresh = null;
         if (networkCallback != null) {
             try { connectivityManager.unregisterNetworkCallback(networkCallback); } catch (Exception ignored) {}
         }
