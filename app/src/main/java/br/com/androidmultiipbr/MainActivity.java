@@ -350,24 +350,8 @@ public class MainActivity extends Activity {
             "}catch(e){}};window.refreshAndroidNetwork();AndroidNetwork.refreshPublicIp();" +
             "window.nnsTimer=setInterval(window.refreshAndroidNetwork,3000);window.nnsIpTimer=setInterval(function(){AndroidNetwork.refreshPublicIp();},60000);})();";
         webView.evaluateJavascript(js, null);
-    }
-
-    private void installVpnManagerUi() {
-        String js = "(function(){if(document.getElementById('native-vpn-manager'))return;" +
-            "var p=document.createElement('div');p.id='native-vpn-manager';p.style.cssText='display:none;position:fixed;inset:0;z-index:99999;overflow:auto;background:#090909;color:#f5f5f5;padding:24px 16px;font:15px system-ui';" +
-            "p.innerHTML='<div style=\"display:flex;justify-content:space-between;align-items:center\"><b style=\"font-size:20px\">GERENCIADOR VPN</b><button id=\"vpn-close\" style=\"background:#222;color:white;border:1px solid #444;border-radius:8px;padding:9px\">VOLTAR</button></div><div id=\"vpn-live\" style=\"margin-top:18px;padding:16px;border:1px solid #383838;border-radius:13px;background:#151515\">Verificando WireGuard...</div><div style=\"display:flex;gap:8px;flex-wrap:wrap;margin:14px 0\"><button id=\"vpn-import\" style=\"background:#ed2028;color:white;border:0;border-radius:9px;padding:12px;font-weight:bold\">IMPORTAR .CONF</button><button id=\"vpn-connect\" style=\"background:#ed2028;color:white;border:0;border-radius:9px;padding:12px;font-weight:bold\">CONECTAR</button><button id=\"vpn-disconnect\" style=\"background:#292929;color:white;border:1px solid #444;border-radius:9px;padding:12px;font-weight:bold\">DESCONECTAR</button></div><b>CONFIGURAÇÕES SALVAS</b><div id=\"vpn-profiles\" style=\"margin-top:10px\"></div><p style=\"color:#999;font-size:12px;margin-top:20px\">Arquivos .conf criptografados no armazenamento privado do aplicativo com Android Keystore.</p>';document.body.appendChild(p);" +
-            "var show=function(){p.style.display='block';window.refreshVpnManager();};document.getElementById('vpn-close').onclick=function(){p.style.display='none';};" +
-            "document.getElementById('vpn-import').onclick=function(){AndroidVpn.importFile();};document.getElementById('vpn-connect').onclick=function(){AndroidVpn.connect();};document.getElementById('vpn-disconnect').onclick=function(){AndroidVpn.disconnect();};" +
-            "document.addEventListener('click',function(e){var nav=e.target.closest('nav,[role=navigation]');if(!nav)return;var item=e.target.closest('button,a,[role=button],div')||e.target;var label=(item.textContent||'').trim().toUpperCase();if(label==='VPN'||label.indexOf('VPN')===0){e.preventDefault();e.stopImmediatePropagation();show();}},true);" +
-            "window.onAndroidVpnProfiles=function(raw){var a=[];try{a=JSON.parse(raw);}catch(e){}var box=document.getElementById('vpn-profiles');if(!box)return;box.innerHTML='';if(!a.length){box.textContent='Nenhuma configuração importada.';box.style.color='#999';return;}a.forEach(function(x){var row=document.createElement('div');row.style.cssText='display:flex;gap:8px;align-items:center;padding:12px;margin:7px 0;background:#171717;border:1px solid '+(x.selected?'#ed2028':'#333')+';border-radius:10px';var b=document.createElement('button');b.textContent=(x.selected?'●  ':'○  ')+x.name;b.style.cssText='flex:1;text-align:left;background:transparent;color:white;border:0;padding:6px';b.onclick=function(){AndroidVpn.selectProfile(x.id);};var d=document.createElement('button');d.textContent='EXCLUIR';d.style.cssText='background:#292929;color:#ff7777;border:1px solid #444;border-radius:7px;padding:8px';d.onclick=function(){AndroidVpn.deleteProfile(x.id);};row.append(b,d);box.appendChild(row);});};" +
-            "window.onAndroidVpnStatus=function(raw){var x={};try{x=JSON.parse(raw);}catch(e){}var el=document.getElementById('vpn-live');if(!el)return;var active=x.wireguard==='UP'&&x.vpnTransport;el.innerHTML='<b style=\"color:'+(active?'#38c879':'#ff6969')+'\">'+(active?'● VPN ATIVA':'● VPN DESCONECTADA')+'</b><div style=\"margin-top:8px;color:#bbb\">WireGuard: '+(x.wireguard||'indisponível')+'</div><div style=\"color:#bbb\">Túnel reconhecido pelo Android: '+(x.vpnTransport?'SIM':'NÃO')+'</div>';};" +
-            "window.refreshVpnManager=function(){window.onAndroidVpnProfiles(AndroidVpn.getProfiles());window.onAndroidVpnStatus(AndroidVpn.getStatus());};" +
-            "window.onAndroidVpnState=function(st,msg){var el=document.getElementById('vpn-live');if(el)el.textContent=msg;window.refreshVpnManager();if(st==='CONNECTED'||st==='DISCONNECTED')AndroidNetwork.refreshPublicIp();};" +
-            "window.refreshVpnManager();})();";
-        webView.evaluateJavascript(js, null);
         installVpnManagerUi();
     }
-
 
     private void installVpnManagerUi() {
         String js = "(function(){if(document.getElementById('native-vpn-manager'))return;" +
