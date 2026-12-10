@@ -407,9 +407,6 @@ public class MainActivity extends Activity {
 
     private void schedulePublicIpRefresh() {
         if (pendingIpRefresh != null) mainHandler.removeCallbacks(pendingIpRefresh);
-        if (pendingVpnRecovery != null) mainHandler.removeCallbacks(pendingVpnRecovery);
-        pendingVpnRecovery = null;
-        autoReconnectEnabled = false;
         pendingIpRefresh = () -> {
             pendingIpRefresh = null;
             if (webView != null) {
@@ -521,6 +518,9 @@ public class MainActivity extends Activity {
 
     @Override protected void onDestroy() {
         if (pendingIpRefresh != null) mainHandler.removeCallbacks(pendingIpRefresh);
+        if (pendingVpnRecovery != null) mainHandler.removeCallbacks(pendingVpnRecovery);
+        pendingVpnRecovery = null;
+        autoReconnectEnabled = false;
         pendingIpRefresh = null;
         if (networkCallback != null) {
             try { connectivityManager.unregisterNetworkCallback(networkCallback); } catch (Exception ignored) {}
