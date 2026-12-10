@@ -12,24 +12,30 @@ import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
-import android.view.View;
 import org.json.JSONObject;
 import java.net.Inet4Address;
 import java.net.InetAddress;
+import java.net.URL;
+import java.net.HttpURLConnection;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class MainActivity extends Activity {
     private static final int VPN_PERMISSION_REQUEST = 4101;
     private WebView webView;
     private ConnectivityManager connectivityManager;
     private ConnectivityManager.NetworkCallback networkCallback;
+    private final ExecutorService networkExecutor = Executors.newSingleThreadExecutor();
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         getWindow().setStatusBarColor(android.graphics.Color.BLACK);
         getWindow().setNavigationBarColor(android.graphics.Color.BLACK);
-
         connectivityManager = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+
         webView = new WebView(this);
         webView.setBackgroundColor(android.graphics.Color.BLACK);
         webView.getSettings().setJavaScriptEnabled(true);
@@ -38,8 +44,7 @@ public class MainActivity extends Activity {
         webView.addJavascriptInterface(new NetworkBridge(), "AndroidNetwork");
         webView.addJavascriptInterface(new VpnBridge(), "AndroidVpn");
         webView.setWebViewClient(new WebViewClient() {
-            @Override
-            public void onPageFinished(WebView view, String url) {
+            @Override public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
                 installNetworkPanel();
             }
@@ -47,11 +52,8 @@ public class MainActivity extends Activity {
         webView.setWebChromeClient(new WebChromeClient());
         setContentView(webView);
 
-        if (savedInstanceState == null) {
-            webView.loadUrl("https://android-multi-ip-br.vercel.app/");
-        } else {
-            webView.restoreState(savedInstanceState);
-        }
+        if (savedInstanceState == null) webView.loadUrl("https://android-multi-ip-br.vercel.app/");
+        else webView.restoreState(savedInstanceState);
         registerNetworkMonitor();
     }
 
@@ -59,110 +61,151 @@ public class MainActivity extends Activity {
         JSONObject data = new JSONObject();
         try {
             Network active = connectivityManager.getActiveNetwork();
-            NetworkCapabilities caps = active == null ? null :
-                connectivityManager.getNetworkCapabilities(active);
-            boolean connected = caps != null &&
-                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
-            boolean validated = caps != null &&
-                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
-            String type = "Sem conexão";
-            if (caps != null) {
-                if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) type = "Wi-Fi";
-                else if (caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) type = "Dados móveis";
-                else if (caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) type = "Ethernet";
-                else if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) type = "VPN";
-                else type = "Outra rede";
-            }
+            NetworkCapabilities caps = active == null ? null : connectivityManager.getNetworkCapabilities(active);
+            boolean connected = caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
+            boolean validated = caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+            boolean wifi = caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI);
+            boolean mobile = caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR);
+            boolean vpn = caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN);
+            boolean metered = connectivityManager.isActiveNetworkMetered();
+            String type = vpn ? "VPN" : wifi ? "Wi-Fi" : mobile ? "Dados móveis" : connected ? "Outra rede" : "Sem conexão";
             String localIp = "Indisponível";
+            String localIpv6 = "Indisponível";
             if (active != null) {
                 LinkProperties links = connectivityManager.getLinkProperties(active);
                 if (links != null) {
-                    for (InetAddress address : links.getLinkAddresses().stream()
-                            .map(link -> link.getAddress()).toArray(InetAddress[]::new)) {
-                        if (address instanceof Inet4Address && !address.isLoopbackAddress()) {
-                            localIp = address.getHostAddress();
-                            break;
-                        }
+                    for (android.net.LinkAddress link : links.getLinkAddresses()) {
+                        InetAddress address = link.getAddress();
+                        if (address.isLoopbackAddress() || address.isLinkLocalAddress()) continue;
+                        if (address instanceof Inet4Address && "Indisponível".equals(localIp)) localIp = address.getHostAddress();
+                        else if (!(address instanceof Inet4Address) && "Indisponível".equals(localIpv6)) localIpv6 = address.getHostAddress();
                     }
                 }
             }
             data.put("connected", connected);
             data.put("validated", validated);
+            data.put("wifi", wifi);
+            data.put("mobile", mobile);
+            data.put("vpn", vpn);
+            data.put("metered", metered);
             data.put("type", type);
             data.put("localIp", localIp);
+            data.put("localIpv6", localIpv6);
             data.put("status", validated ? "Internet funcionando" :
                 (connected ? "Rede conectada; internet não confirmada" : "Sem internet"));
         } catch (Exception ignored) {}
         return data;
     }
 
+    private class NetworkBridge {
+        @JavascriptInterface public String getStatus() { return getNetworkInfo().toString(); }
+
+        @JavascriptInterface public void refreshPublicIp() {
+            networkExecutor.execute(() -> {
+                String ip = queryPublicIp("https://api.ipify.org");
+                if (ip == null) ip = queryPublicIp("https://checkip.amazonaws.com/");
+                final String result = ip == null ? "" : ip;
+                runOnUiThread(() -> {
+                    if (webView != null) {
+                        String safe = JSONObject.quote(result);
+                        webView.evaluateJavascript("window.onAndroidPublicIp && window.onAndroidPublicIp(" + safe + ");", null);
+                    }
+                });
+            });
+        }
+    }
+
+    private String queryPublicIp(String endpoint) {
+        HttpURLConnection connection = null;
+        try {
+            connection = (HttpURLConnection) new URL(endpoint).openConnection();
+            connection.setRequestMethod("GET");
+            connection.setConnectTimeout(5000);
+            connection.setReadTimeout(5000);
+            connection.setUseCaches(false);
+            connection.setRequestProperty("Accept", "text/plain");
+            int code = connection.getResponseCode();
+            if (code != 200) return null;
+            BufferedReader reader = new BufferedReader(new InputStreamReader(connection.getInputStream()));
+            String value = reader.readLine();
+            reader.close();
+            if (value == null) return null;
+            value = value.trim();
+            if (value.length() < 7 || value.length() > 45 || !value.matches("[0-9a-fA-F:.]+")) return null;
+            return value;
+        } catch (Exception ignored) {
+            return null;
+        } finally {
+            if (connection != null) connection.disconnect();
+        }
+    }
 
     private class VpnBridge {
-        @JavascriptInterface
-        public void requestPermission() {
+        @JavascriptInterface public void requestPermission() {
             runOnUiThread(() -> {
-                Intent permissionIntent = VpnService.prepare(MainActivity.this);
-                if (permissionIntent == null) notifyVpnPermission(true);
-                else startActivityForResult(permissionIntent, VPN_PERMISSION_REQUEST);
+                Intent intent = VpnService.prepare(MainActivity.this);
+                if (intent == null) notifyVpnPermission(true);
+                else startActivityForResult(intent, VPN_PERMISSION_REQUEST);
             });
         }
     }
 
     private void notifyVpnPermission(boolean granted) {
-        if (webView != null) {
-            webView.evaluateJavascript(
-                "window.onAndroidVpnPermissionResult && window.onAndroidVpnPermissionResult(" + granted + ");",
-                null
-            );
-        }
+        if (webView != null) webView.evaluateJavascript(
+            "window.onAndroidVpnPermissionResult && window.onAndroidVpnPermissionResult(" + granted + ");", null);
     }
 
-    @Override
-    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == VPN_PERMISSION_REQUEST) notifyVpnPermission(resultCode == RESULT_OK);
-    }
-
-    private class NetworkBridge {
-        @JavascriptInterface
-        public String getStatus() {
-            return getNetworkInfo().toString();
-        }
     }
 
     private void installNetworkPanel() {
         String js = "(function(){if(document.getElementById('native-network-status'))return;" +
             "var p=document.createElement('section');p.id='native-network-status';" +
             "p.style.cssText='margin:14px;padding:14px;border:1px solid #e02028;border-radius:12px;background:#171717;color:#fff;font:14px Arial,sans-serif;';" +
-            "p.innerHTML='<div style=\"color:#e02028;font-weight:bold;margin-bottom:8px\">DIAGNÓSTICO NATIVO DE REDE</div>'+" +
-            "'<div id=\"nns-type\">Rede: verificando...</div>'+" +
-            "'<div id=\"nns-status\" style=\"margin-top:6px\">Internet: verificando...</div>'+" +
-            "'<div id=\"nns-ip\" style=\"margin-top:6px;color:#aaa\">IP local: —</div>'+" +
-            "'<button id=\"nns-vpn-btn\" style=\"margin-top:12px;padding:10px 14px;border:0;border-radius:8px;background:#e02028;color:white;font-weight:bold\">PREPARAR VPN</button>'+" +
-            "'<div id=\"nns-vpn-status\" style=\"margin-top:8px;color:#aaa\">VPN: aguardando autorização</div>';" +
-            "window.onAndroidVpnPermissionResult=function(ok){var s=document.getElementById('nns-vpn-status');if(s){s.textContent=ok?'VPN: autorização do Android concedida':'VPN: autorização não concedida';s.style.color=ok?'#38c879':'#ff5b5b';}};" +
+            "p.innerHTML='<div style="color:#e02028;font-weight:bold;margin-bottom:8px">DIAGNÓSTICO NATIVO DE REDE</div>'+" +
+            "'<div id="nns-type">Rede: verificando...</div>'+" +
+            "'<div id="nns-status" style="margin-top:6px">Internet: verificando...</div>'+" +
+            "'<div id="nns-ip" style="margin-top:6px;color:#aaa">IP local: —</div>'+" +
+            "'<div id="nns-ip6" style="margin-top:5px;color:#aaa">IPv6 local: —</div>'+" +
+            "'<div id="nns-public" style="margin-top:5px;color:#aaa">IP público: ainda não consultado</div>'+" +
+            "'<div id="nns-links" style="margin-top:7px;color:#aaa;font-size:12px">Wi-Fi: — | Dados móveis: — | VPN: —</div>'+" +
+            "'<button id="nns-ip-btn" style="margin-top:12px;margin-right:7px;padding:10px 12px;border:0;border-radius:8px;background:#333;color:white;font-weight:bold">ATUALIZAR IP</button>'+" +
+            "'<button id="nns-vpn-btn" style="margin-top:12px;padding:10px 12px;border:0;border-radius:8px;background:#e02028;color:white;font-weight:bold">PREPARAR VPN</button>'+" +
+            "'<div id="nns-vpn-status" style="margin-top:8px;color:#aaa">VPN: aguardando autorização</div>';" +
+            "window.onAndroidVpnPermissionResult=function(ok){var s=document.getElementById('nns-vpn-status');if(s){s.textContent=ok?'VPN: autorização concedida; falta configurar servidor':'VPN: autorização não concedida';s.style.color=ok?'#38c879':'#ff5b5b';}};" +
+            "window.onAndroidPublicIp=function(ip){var e=document.getElementById('nns-public');if(e){e.textContent=ip?'IP público: '+ip:'IP público: falha na consulta';e.style.color=ip?'#38c879':'#ff5b5b';}};" +
             "var target=document.querySelector('main')||document.body;target.insertBefore(p,target.firstChild);" +
             "document.getElementById('nns-vpn-btn').onclick=function(){AndroidVpn.requestPermission();document.getElementById('nns-vpn-status').textContent='VPN: aguardando confirmação do Android';};" +
-            "function refresh(){try{var n=JSON.parse(AndroidNetwork.getStatus());" +
-            "document.getElementById('nns-type').textContent='Rede: '+n.type;" +
+            "document.getElementById('nns-ip-btn').onclick=function(){document.getElementById('nns-public').textContent='IP público: consultando...';AndroidNetwork.refreshPublicIp();};" +
+            "window.refreshAndroidNetwork=function(){try{var n=JSON.parse(AndroidNetwork.getStatus());" +
+            "document.getElementById('nns-type').textContent='Rede ativa: '+n.type;" +
             "document.getElementById('nns-status').textContent='Internet: '+n.status;" +
             "document.getElementById('nns-status').style.color=n.validated?'#38c879':'#ff5b5b';" +
             "document.getElementById('nns-ip').textContent='IP local: '+n.localIp;" +
-            "}catch(e){}}refresh();setInterval(refresh,3000);})();";
+            "document.getElementById('nns-ip6').textContent='IPv6 local: '+n.localIpv6;" +
+            "document.getElementById('nns-links').textContent='Wi-Fi: '+(n.wifi?'ATIVO':'não')+' | Dados móveis: '+(n.mobile?'ATIVO':'não')+' | VPN: '+(n.vpn?'ATIVA':'não')+' | Rede tarifada: '+(n.metered?'sim':'não');" +
+            "}catch(e){}};window.refreshAndroidNetwork();AndroidNetwork.refreshPublicIp();" +
+            "window.nnsTimer=setInterval(window.refreshAndroidNetwork,3000);window.nnsIpTimer=setInterval(function(){AndroidNetwork.refreshPublicIp();},60000);})();";
         webView.evaluateJavascript(js, null);
+    }
+
+    private void notifyNetworkChanged() {
+        if (webView != null) webView.evaluateJavascript(
+            "window.refreshAndroidNetwork && window.refreshAndroidNetwork();", null);
     }
 
     private void registerNetworkMonitor() {
         try {
             networkCallback = new ConnectivityManager.NetworkCallback() {
-                @Override public void onAvailable(Network network) {
-                    runOnUiThread(() -> { if (webView != null) installNetworkPanel(); });
-                }
-                @Override public void onLost(Network network) {
-                    runOnUiThread(() -> { if (webView != null) installNetworkPanel(); });
-                }
+                @Override public void onAvailable(Network network) { runOnUiThread(() -> notifyNetworkChanged()); }
+                @Override public void onLost(Network network) { runOnUiThread(() -> notifyNetworkChanged()); }
                 @Override public void onCapabilitiesChanged(Network network, NetworkCapabilities caps) {
-                    runOnUiThread(() -> { if (webView != null) installNetworkPanel(); });
+                    runOnUiThread(() -> notifyNetworkChanged());
+                }
+                @Override public void onLinkPropertiesChanged(Network network, LinkProperties properties) {
+                    runOnUiThread(() -> notifyNetworkChanged());
                 }
             };
             connectivityManager.registerDefaultNetworkCallback(networkCallback);
@@ -181,10 +224,10 @@ public class MainActivity extends Activity {
 
     @Override protected void onDestroy() {
         if (networkCallback != null) {
-            try { connectivityManager.unregisterNetworkCallback(networkCallback); }
-            catch (Exception ignored) {}
+            try { connectivityManager.unregisterNetworkCallback(networkCallback); } catch (Exception ignored) {}
         }
         if (webView != null) webView.destroy();
+        networkExecutor.shutdownNow();
         super.onDestroy();
     }
 }
