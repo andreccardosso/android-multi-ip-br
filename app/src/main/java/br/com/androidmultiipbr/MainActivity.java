@@ -321,7 +321,7 @@ public class MainActivity extends Activity {
             "var p=document.createElement('section');p.id='native-network-status';" +
             "p.style.cssText='margin:14px;padding:14px;border:1px solid #e02028;border-radius:12px;background:#171717;color:#fff;font:14px Arial,sans-serif;';" +
             "p.innerHTML=`<div style='color:#e02028;font-weight:bold;margin-bottom:8px'>DIAGNÓSTICO NATIVO DE REDE</div>" +
-            "<div id='nns-type'>Rede: verificando...</div>" +
+            "<div id='nns-vpn-indicator' style='margin:0 0 12px;padding:12px;border:1px solid #555;border-radius:10px;background:#222;color:#fff;font-size:15px;font-weight:bold'>VPN: VERIFICANDO ESTADO...</div><div id='nns-type'>Rede: verificando...</div>" +
             "<div id='nns-status' style='margin-top:6px'>Internet: verificando...</div>" +
             "<div id='nns-ip' style='margin-top:6px;color:#aaa'>IP local: —</div>" +
             "<div id='nns-ip6' style='margin-top:5px;color:#aaa'>IPv6 local: —</div>" +
@@ -335,7 +335,7 @@ public class MainActivity extends Activity {
             "<div id='nns-vpn-status' style='margin-top:8px;color:#aaa'>VPN: aguardando autorização</div>`;" +
             "window.onAndroidVpnState=function(state,message){var s=document.getElementById('nns-vpn-status');if(s){s.textContent='VPN: '+message;s.style.color=(state==='CONNECTED'||state==='READY')?'#38c879':(state==='ERROR'?'#ff5b5b':'#aaa');}};" +
             "window.onAndroidPublicIp=function(ip){var e=document.getElementById('nns-public');if(e){e.textContent=ip?'IP público: '+ip:'IP público: falha na consulta';e.style.color=ip?'#38c879':'#ff5b5b';}};" +
-            "var target=document.querySelector('main')||document.body;target.insertBefore(p,target.firstChild);" +
+            "window.refreshVpnIndicator=function(){try{var x=JSON.parse(AndroidVpn.getStatus());var el=document.getElementById('nns-vpn-indicator');if(!el)return;var active=x.wireguard==='UP'&&x.vpnTransport;el.textContent=active?'● VPN LIGADA':'● VPN DESLIGADA';el.style.color=active?'#38c879':'#ff7777';el.style.borderColor=active?'#38c879':'#773333';}catch(e){var el=document.getElementById('nns-vpn-indicator');if(el){el.textContent='VPN: ESTADO INDISPONÍVEL';el.style.color='#ff7777';}}};var target=document.querySelector('main')||document.body;target.insertBefore(p,target.firstChild);" +
             "document.getElementById('nns-vpn-config').onclick=function(){AndroidVpn.openConfigDialog();};" +
             "document.getElementById('nns-vpn-connect').onclick=function(){AndroidVpn.connect();};" +
             "document.getElementById('nns-vpn-disconnect').onclick=function(){AndroidVpn.disconnect();};" +
@@ -348,7 +348,7 @@ public class MainActivity extends Activity {
             "document.getElementById('nns-ip6').textContent='IPv6 local: '+n.localIpv6;" +
             "document.getElementById('nns-links').textContent='Wi-Fi: '+(n.wifi?'ATIVO':'não')+' | Dados móveis: '+(n.mobile?'ATIVO':'não')+' | VPN: '+(n.vpn?'ATIVA':'não')+' | Rede tarifada: '+(n.metered?'sim':'não');" +
             "}catch(e){}};window.refreshAndroidNetwork();AndroidNetwork.refreshPublicIp();" +
-            "window.nnsTimer=setInterval(window.refreshAndroidNetwork,3000);window.nnsIpTimer=setInterval(function(){AndroidNetwork.refreshPublicIp();},60000);})();";
+            "window.refreshVpnIndicator();window.nnsTimer=setInterval(function(){window.refreshAndroidNetwork();window.refreshVpnIndicator();},3000);window.nnsIpTimer=setInterval(function(){AndroidNetwork.refreshPublicIp();},60000);})();";
         webView.evaluateJavascript(js, null);
         installVpnManagerUi();
     }
