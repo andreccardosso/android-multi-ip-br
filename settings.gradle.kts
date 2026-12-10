@@ -12,9 +12,7 @@ dependencyResolutionManagement {
         mavenCentral()
         maven("https://jitpack.io")
         // Bibliotecas do motor que só existem em espelhos do antigo JCenter.
-        maven("https://maven.aliyun.com/repository/jcenter") {
-            content { includeGroupByRegex("me\\.weishu.*") }
-        }
+        maven("https://maven.aliyun.com/repository/jcenter")
     }
 }
 rootProject.name = "AndroidMultiIPBR"
