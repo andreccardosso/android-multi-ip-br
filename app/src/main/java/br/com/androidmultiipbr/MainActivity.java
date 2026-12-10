@@ -42,6 +42,9 @@ public class MainActivity extends Activity {
     private final ExecutorService networkExecutor = Executors.newSingleThreadExecutor();
     private final ExecutorService vpnExecutor = Executors.newSingleThreadExecutor();
     private final AtomicBoolean publicIpLookupRunning = new AtomicBoolean(false);
+    private final AtomicBoolean vpnRecoveryRunning = new AtomicBoolean(false);
+    private Runnable pendingVpnRecovery;
+    private volatile boolean autoReconnectEnabled = false;
     private String wireGuardConfig = "";
     private boolean pendingVpnConnect = false;
 
@@ -299,6 +302,7 @@ public class MainActivity extends Activity {
 
     private void performWireGuardConnect() {
         pendingVpnConnect = false;
+        autoReconnectEnabled = true;
         notifyVpnState("CONNECTING", "Iniciando túnel WireGuard...");
         vpnExecutor.execute(() -> {
             try {
@@ -312,6 +316,9 @@ public class MainActivity extends Activity {
     }
 
     private void disconnectWireGuard() {
+        autoReconnectEnabled = false;
+        if (pendingVpnRecovery != null) mainHandler.removeCallbacks(pendingVpnRecovery);
+        pendingVpnRecovery = null;
         notifyVpnState("DISCONNECTING", "Desconectando VPN...");
         vpnExecutor.execute(() -> {
             try {
@@ -400,6 +407,9 @@ public class MainActivity extends Activity {
 
     private void schedulePublicIpRefresh() {
         if (pendingIpRefresh != null) mainHandler.removeCallbacks(pendingIpRefresh);
+        if (pendingVpnRecovery != null) mainHandler.removeCallbacks(pendingVpnRecovery);
+        pendingVpnRecovery = null;
+        autoReconnectEnabled = false;
         pendingIpRefresh = () -> {
             pendingIpRefresh = null;
             if (webView != null) {
@@ -419,17 +429,73 @@ public class MainActivity extends Activity {
         }
     }
 
+    // Só tenta recuperar o túnel quando há internet física validada.
+    // A intenção de reconectar é ativada pelo usuário ao tocar em CONECTAR
+    // e desativada imediatamente quando ele escolhe DESCONECTAR.
+    private boolean hasValidatedPhysicalNetwork() {
+        try {
+            for (Network network : connectivityManager.getAllNetworks()) {
+                NetworkCapabilities caps = connectivityManager.getNetworkCapabilities(network);
+                if (caps == null) continue;
+                if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) ||
+                    !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) continue;
+                if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) continue;
+                if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ||
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) return true;
+            }
+        } catch (Exception ignored) {}
+        return false;
+    }
+
+    private void scheduleVpnRecovery() {
+        if (!autoReconnectEnabled || isFinishing() || isDestroyed()) return;
+        if (pendingVpnRecovery != null) mainHandler.removeCallbacks(pendingVpnRecovery);
+        pendingVpnRecovery = () -> {
+            pendingVpnRecovery = null;
+            if (!autoReconnectEnabled || !hasValidatedPhysicalNetwork() ||
+                VpnManager.isConnected(getApplicationContext())) return;
+            if (!vpnRecoveryRunning.compareAndSet(false, true)) return;
+            vpnExecutor.execute(() -> {
+                try {
+                    if (!autoReconnectEnabled || !hasValidatedPhysicalNetwork() ||
+                        VpnManager.isConnected(getApplicationContext())) return;
+                    String config = VpnProfileStore.selectedConfig(getApplicationContext());
+                    if (config.isEmpty()) {
+                        autoReconnectEnabled = false;
+                        runOnUiThread(() -> notifyVpnState("ERROR", "Reconexão automática pausada: nenhum perfil selecionado."));
+                        return;
+                    }
+                    String state = VpnManager.connect(getApplicationContext(), config);
+                    runOnUiThread(() -> {
+                        if (autoReconnectEnabled) {
+                            notifyVpnState("CONNECTED", "VPN recuperada automaticamente: " + state);
+                            refreshVpnUi();
+                            if (webView != null) webView.evaluateJavascript("AndroidNetwork.refreshPublicIp();", null);
+                        }
+                    });
+                } catch (Exception error) {
+                    runOnUiThread(() -> notifyVpnState("WAITING_NETWORK", "Aguardando rede estável para recuperar a VPN."));
+                } finally {
+                    vpnRecoveryRunning.set(false);
+                }
+            });
+        };
+        // Aguarda o Android estabilizar a rede antes de reabrir o túnel.
+        mainHandler.postDelayed(pendingVpnRecovery, 2200);
+    }
+
     private void registerNetworkMonitor() {
         try {
             networkCallback = new ConnectivityManager.NetworkCallback() {
                 @Override public void onAvailable(Network network) {
-                    runOnUiThread(() -> notifyNetworkChanged(true));
+                    runOnUiThread(() -> { notifyNetworkChanged(true); scheduleVpnRecovery(); });
                 }
                 @Override public void onLost(Network network) {
                     runOnUiThread(() -> notifyNetworkChanged(true));
                 }
                 @Override public void onCapabilitiesChanged(Network network, NetworkCapabilities caps) {
-                    runOnUiThread(() -> notifyNetworkChanged(true));
+                    runOnUiThread(() -> { notifyNetworkChanged(true); scheduleVpnRecovery(); });
                 }
                 @Override public void onLinkPropertiesChanged(Network network, LinkProperties properties) {
                     runOnUiThread(() -> notifyNetworkChanged(false));
