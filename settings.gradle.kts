@@ -11,8 +11,10 @@ dependencyResolutionManagement {
         google()
         mavenCentral()
         maven("https://jitpack.io")
-        @Suppress("DEPRECATION")
-        jcenter { content { includeGroupByRegex("me\\.weishu.*") } }
+        // Bibliotecas do motor que só existem em espelhos do antigo JCenter.
+        maven("https://maven.aliyun.com/repository/jcenter") {
+            content { includeGroupByRegex("me\\.weishu.*") }
+        }
     }
 }
 rootProject.name = "AndroidMultiIPBR"
