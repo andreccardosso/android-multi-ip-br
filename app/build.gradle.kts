@@ -8,13 +8,16 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
         isCoreLibraryDesugaringEnabled = true
     }
+    packaging { jniLibs { useLegacyPackaging = true } }
     namespace = "br.com.androidmultiipbr"
     compileSdk = 35
 
     defaultConfig {
         applicationId = "br.com.androidmultiipbr"
         minSdk = 24
-        targetSdk = 35
+        // O motor virtual ainda não suporta targetSdk 34+.
+        targetSdk = 33
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
         versionCode = 1
         versionName = "1.0.0"
     }
@@ -22,6 +25,17 @@ android {
 
 
 dependencies {
+    // Motor VirtualApp: AAR gerado pelo workflow a partir do commit fixado.
+    implementation(files("libs/virtualapp.aar"))
+    implementation("me.weishu.exposed:exposed-core:0.8.1") {
+        exclude(group = "me.weishu", module = "free_reflection")
+        exclude(group = "me.weishu", module = "epic")
+        exclude(group = "me.weishu.exposed", module = "exposed-xposedapi")
+    }
+    implementation("me.weishu:free_reflection:3.0.1")
+    implementation("me.weishu:epic:0.11.1")
+    implementation("me.weishu.exposed:exposed-xposedapi:0.4.6")
+    implementation("org.lsposed.hiddenapibypass:hiddenapibypass:6.1")
     implementation("com.wireguard.android:tunnel:1.0.20260102")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.3")
 }

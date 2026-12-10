@@ -10,6 +10,9 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        maven("https://jitpack.io")
+        @Suppress("DEPRECATION")
+        jcenter { content { includeGroupByRegex("me\\.weishu.*") } }
     }
 }
 rootProject.name = "AndroidMultiIPBR"

@@ -1,0 +1,94 @@
+package br.com.androidmultiipbr;
+
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+
+import com.lody.virtual.client.core.InstallStrategy;
+import com.lody.virtual.client.core.VirtualCore;
+import com.lody.virtual.client.ipc.VActivityManager;
+import com.lody.virtual.os.VUserInfo;
+import com.lody.virtual.os.VUserManager;
+import com.lody.virtual.remote.InstallResult;
+import com.lody.virtual.remote.InstalledAppInfo;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** Operações sobre os espaços virtuais. Chamar sempre fora da thread principal. */
+final class VirtualSpaces {
+    private static final String SECOND_SPACE = "ANDROID 02";
+
+    static final class App {
+        final String packageName;
+        final String label;
+        App(String packageName, String label) { this.packageName = packageName; this.label = label; }
+    }
+
+    private VirtualSpaces() {}
+
+    /** Espaço 0 é o usuário padrão do motor; o espaço 1 é criado no primeiro uso. */
+    private static int userId(int space) {
+        VirtualCore.get().waitForEngine();
+        if (space == 0) return 0;
+        for (VUserInfo user : VUserManager.get().getUsers()) {
+            if (SECOND_SPACE.equals(user.name)) return user.id;
+        }
+        VUserInfo created = VUserManager.get().createUser(SECOND_SPACE, VUserInfo.FLAG_ADMIN);
+        if (created == null) throw new IllegalStateException("Não foi possível criar o espaço " + SECOND_SPACE);
+        return created.id;
+    }
+
+    static List<App> list(Context context, int space) {
+        int user = userId(space);
+        PackageManager pm = context.getPackageManager();
+        List<App> apps = new ArrayList<>();
+        for (InstalledAppInfo info : VirtualCore.get().getInstalledApps(0)) {
+            if (!VirtualCore.get().isAppInstalledAsUser(user, info.packageName)) continue;
+            String label = info.packageName;
+            PackageInfo archive = pm.getPackageArchiveInfo(info.apkPath, 0);
+            if (archive != null) {
+                archive.applicationInfo.sourceDir = info.apkPath;
+                archive.applicationInfo.publicSourceDir = info.apkPath;
+                label = String.valueOf(archive.applicationInfo.loadLabel(pm));
+            }
+            apps.add(new App(info.packageName, label));
+        }
+        return apps;
+    }
+
+    /**
+     * Copia o aplicativo para o espaço escolhido.
+     * @param path APK único, ou a pasta do app quando ele usa APKs divididos.
+     */
+    static void add(String path, String packageName, int space) {
+        int user = userId(space);
+        VirtualCore core = VirtualCore.get();
+        boolean existed = core.isAppInstalled(packageName);
+        if (!existed) {
+            InstallResult result = core.installPackage(path,
+                    InstallStrategy.COMPARE_VERSION | InstallStrategy.SKIP_DEX_OPT);
+            if (!result.isSuccess) throw new IllegalStateException(result.error);
+        }
+        if (!core.isAppInstalledAsUser(user, packageName) && !core.installPackageAsUser(user, packageName)) {
+            throw new IllegalStateException("O motor não conseguiu adicionar o app a este espaço.");
+        }
+        // Na primeira instalação o motor sempre inclui o usuário 0; desfaz se o destino é outro.
+        if (!existed && user != 0) core.uninstallPackageAsUser(packageName, 0);
+    }
+
+    static void open(String packageName, int space) {
+        int user = userId(space);
+        Intent intent = VirtualCore.get().getLaunchIntent(packageName, user);
+        if (intent == null) throw new IllegalStateException("Este app não tem tela para abrir.");
+        int result = VActivityManager.get().startActivity(intent, user);
+        if (result < 0) throw new IllegalStateException("O Android recusou a abertura (código " + result + ").");
+    }
+
+    static void remove(String packageName, int space) {
+        if (!VirtualCore.get().uninstallPackageAsUser(packageName, userId(space))) {
+            throw new IllegalStateException("Não foi possível remover o app.");
+        }
+    }
+}

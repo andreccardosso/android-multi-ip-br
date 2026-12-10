@@ -62,6 +62,7 @@ public class MainActivity extends Activity {
         webView.getSettings().setAllowFileAccess(false);
         webView.addJavascriptInterface(new NetworkBridge(), "AndroidNetwork");
         webView.addJavascriptInterface(new VpnBridge(), "AndroidVpn");
+        webView.addJavascriptInterface(new SpacesBridge(), "AndroidSpaces");
         webView.setWebViewClient(new WebViewClient() {
             @Override public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
@@ -388,6 +389,21 @@ public class MainActivity extends Activity {
             "window.refreshVpnIndicator();window.nnsTimer=setInterval(function(){window.refreshAndroidNetwork();window.refreshVpnIndicator();},3000);window.nnsIpTimer=setInterval(function(){AndroidNetwork.refreshPublicIp();},60000);})();";
         webView.evaluateJavascript(js, null);
         installVpnManagerUi();
+        installSpacesButton();
+    }
+
+    private class SpacesBridge {
+        @JavascriptInterface public void open() {
+            runOnUiThread(() -> startActivity(new Intent(MainActivity.this, SpacesActivity.class)));
+        }
+    }
+
+    private void installSpacesButton() {
+        String js = "(function(){if(document.getElementById('native-spaces'))return;" +
+            "var b=document.createElement('button');b.id='native-spaces';b.textContent='ABRIR ESPAÇOS VIRTUAIS';" +
+            "b.style.cssText='width:100%;padding:16px;border:0;border-radius:12px;background:#ed2028;color:#fff;font-weight:900;font-size:14px';" +
+            "b.onclick=function(){AndroidSpaces.open();};var t=document.querySelector('main')||document.body;t.insertBefore(b,t.firstChild);})();";
+        webView.evaluateJavascript(js, null);
     }
 
     private void installVpnManagerUi() {
