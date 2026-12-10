@@ -9,6 +9,9 @@ import android.net.NetworkCapabilities;
 import android.net.LinkProperties;
 import android.net.VpnService;
 import android.content.Intent;
+import android.net.Uri;
+import android.database.Cursor;
+import android.provider.OpenableColumns;
 import android.webkit.JavascriptInterface;
 import android.text.InputType;
 import android.widget.EditText;
@@ -27,6 +30,7 @@ import java.util.concurrent.Executors;
 
 public class MainActivity extends Activity {
     private static final int VPN_PERMISSION_REQUEST = 4101;
+    private static final int VPN_FILE_REQUEST = 4102;
     private WebView webView;
     private ConnectivityManager connectivityManager;
     private ConnectivityManager.NetworkCallback networkCallback;
@@ -147,15 +151,81 @@ public class MainActivity extends Activity {
     }
 
     private class VpnBridge {
-        @JavascriptInterface public void openConfigDialog() {
-            runOnUiThread(() -> showWireGuardConfigDialog());
+        @JavascriptInterface public void openConfigDialog() { runOnUiThread(() -> openVpnFilePicker()); }
+        @JavascriptInterface public void importFile() { runOnUiThread(() -> openVpnFilePicker()); }
+        @JavascriptInterface public void connect() { runOnUiThread(() -> connectSelectedWireGuard()); }
+        @JavascriptInterface public void disconnect() { runOnUiThread(() -> disconnectWireGuard()); }
+        @JavascriptInterface public void selectProfile(String id) {
+            VpnProfileStore.select(getApplicationContext(), id);
+            runOnUiThread(() -> refreshVpnUi());
         }
-        @JavascriptInterface public void connect() {
-            runOnUiThread(() -> connectWireGuard());
+        @JavascriptInterface public void deleteProfile(String id) {
+            runOnUiThread(() -> new AlertDialog.Builder(MainActivity.this)
+                .setTitle("Excluir configuração")
+                .setMessage("Deseja remover este perfil VPN salvo?")
+                .setNegativeButton("CANCELAR", null)
+                .setPositiveButton("EXCLUIR", (d, w) -> { VpnProfileStore.delete(getApplicationContext(), id); refreshVpnUi(); }).show());
         }
-        @JavascriptInterface public void disconnect() {
-            runOnUiThread(() -> disconnectWireGuard());
+        @JavascriptInterface public String getProfiles() { return VpnProfileStore.list(getApplicationContext()).toString(); }
+        @JavascriptInterface public String getStatus() {
+            JSONObject out = new JSONObject();
+            try {
+                out.put("wireguard", VpnManager.getState(getApplicationContext()));
+                out.put("vpnTransport", getNetworkInfo().optBoolean("vpn", false));
+                out.put("connected", VpnManager.isConnected(getApplicationContext()));
+                out.put("selected", !VpnProfileStore.selectedConfig(getApplicationContext()).isEmpty());
+            } catch (Exception e) { try { out.put("error", e.getMessage()); } catch (Exception ignored) {} }
+            return out.toString();
         }
+    }
+
+    private void openVpnFilePicker() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"text/plain", "application/octet-stream"});
+        startActivityForResult(intent, VPN_FILE_REQUEST);
+    }
+
+    private void importVpnFile(Uri uri) {
+        try {
+            StringBuilder content = new StringBuilder();
+            try (java.io.InputStream in = getContentResolver().openInputStream(uri);
+                 java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = reader.readLine()) != null) content.append(line).append("\n");
+            }
+            String config = content.toString().trim();
+            VpnManager.validateConfig(config);
+            String name = "WireGuard";
+            try (Cursor cursor = getContentResolver().query(uri, null, null, null, null)) {
+                if (cursor != null && cursor.moveToFirst()) {
+                    int index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                    if (index >= 0) name = cursor.getString(index);
+                }
+            }
+            if (name.toLowerCase().endsWith(".conf")) name = name.substring(0, name.length() - 5);
+            VpnProfileStore.save(getApplicationContext(), name, config);
+            wireGuardConfig = config;
+            notifyVpnState("READY", "Configuração importada e protegida no aparelho.");
+            refreshVpnUi();
+        } catch (Exception e) {
+            notifyVpnState("ERROR", "Não foi possível importar: " + (e.getMessage() == null ? "arquivo inválido" : e.getMessage()));
+        }
+    }
+
+    private void refreshVpnUi() {
+        if (webView == null) return;
+        String profiles = VpnProfileStore.list(getApplicationContext()).toString();
+        String status = new VpnBridge().getStatus();
+        webView.evaluateJavascript("window.onAndroidVpnProfiles && window.onAndroidVpnProfiles(" + JSONObject.quote(profiles) +
+            ");window.onAndroidVpnStatus && window.onAndroidVpnStatus(" + JSONObject.quote(status) + ");", null);
+    }
+
+    private void connectSelectedWireGuard() {
+        try { wireGuardConfig = VpnProfileStore.selectedConfig(getApplicationContext()); }
+        catch (Exception e) { wireGuardConfig = ""; }
+        connectWireGuard();
     }
 
     private void showWireGuardConfigDialog() {
@@ -235,12 +305,14 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == VPN_FILE_REQUEST) {
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) importVpnFile(data.getData());
+            return;
+        }
         if (requestCode == VPN_PERMISSION_REQUEST) {
             if (resultCode == RESULT_OK && pendingVpnConnect) performWireGuardConnect();
-            else {
-                pendingVpnConnect = false;
-                notifyVpnState("ERROR", "A autorização VPN não foi concedida.");
-            }
+            else { pendingVpnConnect = false; notifyVpnState("ERROR", "A autorização VPN não foi concedida."); }
+            refreshVpnUi();
         }
     }
 
