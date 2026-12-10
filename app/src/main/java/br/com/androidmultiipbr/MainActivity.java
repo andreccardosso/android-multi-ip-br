@@ -29,6 +29,7 @@ import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class MainActivity extends Activity {
     private static final int VPN_PERMISSION_REQUEST = 4101;
@@ -40,6 +41,7 @@ public class MainActivity extends Activity {
     private Runnable pendingIpRefresh;
     private final ExecutorService networkExecutor = Executors.newSingleThreadExecutor();
     private final ExecutorService vpnExecutor = Executors.newSingleThreadExecutor();
+    private final AtomicBoolean publicIpLookupRunning = new AtomicBoolean(false);
     private String wireGuardConfig = "";
     private boolean pendingVpnConnect = false;
 
@@ -128,17 +130,27 @@ public class MainActivity extends Activity {
         @JavascriptInterface public String getStatus() { return getNetworkInfo().toString(); }
 
         @JavascriptInterface public void refreshPublicIp() {
-            networkExecutor.execute(() -> {
-                String ip = queryPublicIp("https://api.ipify.org");
-                if (ip == null) ip = queryPublicIp("https://checkip.amazonaws.com/");
-                final String result = ip == null ? "" : ip;
-                runOnUiThread(() -> {
-                    if (webView != null) {
-                        String safe = JSONObject.quote(result);
-                        webView.evaluateJavascript("window.onAndroidPublicIp && window.onAndroidPublicIp(" + safe + ");", null);
+            // Evita acumular consultas quando o usuário toca várias vezes ou a rede oscila.
+            if (!publicIpLookupRunning.compareAndSet(false, true)) return;
+            try {
+                networkExecutor.execute(() -> {
+                    try {
+                        String ip = queryPublicIp("https://api.ipify.org");
+                        if (ip == null) ip = queryPublicIp("https://checkip.amazonaws.com/");
+                        final String result = ip == null ? "" : ip;
+                        runOnUiThread(() -> {
+                            if (webView != null) {
+                                String safe = JSONObject.quote(result);
+                                webView.evaluateJavascript("window.onAndroidPublicIp && window.onAndroidPublicIp(" + safe + ");", null);
+                            }
+                        });
+                    } finally {
+                        publicIpLookupRunning.set(false);
                     }
                 });
-            });
+            } catch (RuntimeException rejected) {
+                publicIpLookupRunning.set(false);
+            }
         }
     }
 
