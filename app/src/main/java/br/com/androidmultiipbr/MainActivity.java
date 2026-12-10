@@ -1,6 +1,7 @@
 package br.com.androidmultiipbr;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.os.Bundle;
 import android.net.ConnectivityManager;
 import android.net.Network;
@@ -9,6 +10,8 @@ import android.net.LinkProperties;
 import android.net.VpnService;
 import android.content.Intent;
 import android.webkit.JavascriptInterface;
+import android.text.InputType;
+import android.widget.EditText;
 import android.webkit.WebChromeClient;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -28,6 +31,9 @@ public class MainActivity extends Activity {
     private ConnectivityManager connectivityManager;
     private ConnectivityManager.NetworkCallback networkCallback;
     private final ExecutorService networkExecutor = Executors.newSingleThreadExecutor();
+    private final ExecutorService vpnExecutor = Executors.newSingleThreadExecutor();
+    private String wireGuardConfig = "";
+    private boolean pendingVpnConnect = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -141,23 +147,101 @@ public class MainActivity extends Activity {
     }
 
     private class VpnBridge {
-        @JavascriptInterface public void requestPermission() {
-            runOnUiThread(() -> {
-                Intent intent = VpnService.prepare(MainActivity.this);
-                if (intent == null) notifyVpnPermission(true);
-                else startActivityForResult(intent, VPN_PERMISSION_REQUEST);
-            });
+        @JavascriptInterface public void openConfigDialog() {
+            runOnUiThread(() -> showWireGuardConfigDialog());
+        }
+        @JavascriptInterface public void connect() {
+            runOnUiThread(() -> connectWireGuard());
+        }
+        @JavascriptInterface public void disconnect() {
+            runOnUiThread(() -> disconnectWireGuard());
         }
     }
 
-    private void notifyVpnPermission(boolean granted) {
-        if (webView != null) webView.evaluateJavascript(
-            "window.onAndroidVpnPermissionResult && window.onAndroidVpnPermissionResult(" + granted + ");", null);
+    private void showWireGuardConfigDialog() {
+        EditText input = new EditText(this);
+        input.setText(wireGuardConfig);
+        input.setHint("[Interface]\\nPrivateKey = ...\\nAddress = ...\\nDNS = ...\\n\\n[Peer]\\nPublicKey = ...\\nAllowedIPs = 0.0.0.0/0\\nEndpoint = host:51820");
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        input.setGravity(android.view.Gravity.TOP | android.view.Gravity.START);
+        input.setMinLines(9);
+        input.setPadding(28, 20, 28, 20);
+        new AlertDialog.Builder(this)
+            .setTitle("Configuração WireGuard")
+            .setMessage("Cole a configuração .conf fornecida pelo seu servidor ou provedor VPN. A chave privada ficará somente na memória desta sessão.")
+            .setView(input)
+            .setNegativeButton("CANCELAR", null)
+            .setPositiveButton("SALVAR", (dialog, which) -> {
+                String config = input.getText().toString().trim();
+                if (!config.contains("[Interface]") || !config.contains("[Peer]")) {
+                    notifyVpnState("ERROR", "Configuração incompleta: precisa conter [Interface] e [Peer].");
+                    return;
+                }
+                wireGuardConfig = config;
+                notifyVpnState("READY", "Configuração WireGuard carregada. Toque em CONECTAR VPN.");
+            })
+            .show();
+    }
+
+    private void connectWireGuard() {
+        if (wireGuardConfig.isEmpty()) {
+            notifyVpnState("ERROR", "Primeiro importe uma configuração WireGuard.");
+            return;
+        }
+        Intent prepare = VpnService.prepare(this);
+        if (prepare != null) {
+            pendingVpnConnect = true;
+            startActivityForResult(prepare, VPN_PERMISSION_REQUEST);
+            notifyVpnState("WAITING_PERMISSION", "Aguardando autorização do Android.");
+        } else {
+            performWireGuardConnect();
+        }
+    }
+
+    private void performWireGuardConnect() {
+        pendingVpnConnect = false;
+        notifyVpnState("CONNECTING", "Iniciando túnel WireGuard...");
+        vpnExecutor.execute(() -> {
+            try {
+                String state = VpnManager.connect(getApplicationContext(), wireGuardConfig);
+                runOnUiThread(() -> notifyVpnState("CONNECTED", "Túnel WireGuard ativo: " + state));
+            } catch (Exception e) {
+                String message = e.getMessage() == null ? "Falha ao iniciar o túnel." : e.getMessage();
+                runOnUiThread(() -> notifyVpnState("ERROR", message));
+            }
+        });
+    }
+
+    private void disconnectWireGuard() {
+        notifyVpnState("DISCONNECTING", "Desconectando VPN...");
+        vpnExecutor.execute(() -> {
+            try {
+                String state = VpnManager.disconnect(getApplicationContext());
+                runOnUiThread(() -> notifyVpnState("DISCONNECTED", "VPN desconectada: " + state));
+            } catch (Exception e) {
+                String message = e.getMessage() == null ? "Falha ao desconectar." : e.getMessage();
+                runOnUiThread(() -> notifyVpnState("ERROR", message));
+            }
+        });
+    }
+
+    private void notifyVpnState(String state, String message) {
+        if (webView != null) {
+            String js = "window.onAndroidVpnState && window.onAndroidVpnState(" +
+                JSONObject.quote(state) + "," + JSONObject.quote(message) + ");";
+            webView.evaluateJavascript(js, null);
+        }
     }
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == VPN_PERMISSION_REQUEST) notifyVpnPermission(resultCode == RESULT_OK);
+        if (requestCode == VPN_PERMISSION_REQUEST) {
+            if (resultCode == RESULT_OK && pendingVpnConnect) performWireGuardConnect();
+            else {
+                pendingVpnConnect = false;
+                notifyVpnState("ERROR", "A autorização VPN não foi concedida.");
+            }
+        }
     }
 
     private void installNetworkPanel() {
@@ -172,12 +256,17 @@ public class MainActivity extends Activity {
             "<div id='nns-public' style='margin-top:5px;color:#aaa'>IP público: ainda não consultado</div>" +
             "<div id='nns-links' style='margin-top:7px;color:#aaa;font-size:12px'>Wi-Fi: — | Dados móveis: — | VPN: —</div>" +
             "<button id='nns-ip-btn' style='margin-top:12px;margin-right:7px;padding:10px 12px;border:0;border-radius:8px;background:#333;color:white;font-weight:bold'>ATUALIZAR IP</button>" +
-            "<button id='nns-vpn-btn' style='margin-top:12px;padding:10px 12px;border:0;border-radius:8px;background:#e02028;color:white;font-weight:bold'>PREPARAR VPN</button>" +
+            "<div style='display:flex;flex-wrap:wrap;gap:7px;margin-top:12px'>" +
+            "<button id='nns-vpn-config' style='padding:10px 12px;border:0;border-radius:8px;background:#333;color:white;font-weight:bold'>IMPORTAR CONFIG.</button>" +
+            "<button id='nns-vpn-connect' style='padding:10px 12px;border:0;border-radius:8px;background:#e02028;color:white;font-weight:bold'>CONECTAR VPN</button>" +
+            "<button id='nns-vpn-disconnect' style='padding:10px 12px;border:0;border-radius:8px;background:#555;color:white;font-weight:bold'>DESCONECTAR</button></div>" +
             "<div id='nns-vpn-status' style='margin-top:8px;color:#aaa'>VPN: aguardando autorização</div>`;" +
-            "window.onAndroidVpnPermissionResult=function(ok){var s=document.getElementById('nns-vpn-status');if(s){s.textContent=ok?'VPN: autorização concedida; falta configurar servidor':'VPN: autorização não concedida';s.style.color=ok?'#38c879':'#ff5b5b';}};" +
+            "window.onAndroidVpnState=function(state,message){var s=document.getElementById('nns-vpn-status');if(s){s.textContent='VPN: '+message;s.style.color=(state==='CONNECTED'||state==='READY')?'#38c879':(state==='ERROR'?'#ff5b5b':'#aaa');}};" +
             "window.onAndroidPublicIp=function(ip){var e=document.getElementById('nns-public');if(e){e.textContent=ip?'IP público: '+ip:'IP público: falha na consulta';e.style.color=ip?'#38c879':'#ff5b5b';}};" +
             "var target=document.querySelector('main')||document.body;target.insertBefore(p,target.firstChild);" +
-            "document.getElementById('nns-vpn-btn').onclick=function(){AndroidVpn.requestPermission();document.getElementById('nns-vpn-status').textContent='VPN: aguardando confirmação do Android';};" +
+            "document.getElementById('nns-vpn-config').onclick=function(){AndroidVpn.openConfigDialog();};" +
+            "document.getElementById('nns-vpn-connect').onclick=function(){AndroidVpn.connect();};" +
+            "document.getElementById('nns-vpn-disconnect').onclick=function(){AndroidVpn.disconnect();};" +
             "document.getElementById('nns-ip-btn').onclick=function(){document.getElementById('nns-public').textContent='IP público: consultando...';AndroidNetwork.refreshPublicIp();};" +
             "window.refreshAndroidNetwork=function(){try{var n=JSON.parse(AndroidNetwork.getStatus());" +
             "document.getElementById('nns-type').textContent='Rede ativa: '+n.type;" +
@@ -227,6 +316,7 @@ public class MainActivity extends Activity {
         }
         if (webView != null) webView.destroy();
         networkExecutor.shutdownNow();
+        vpnExecutor.shutdownNow();
         super.onDestroy();
     }
 }
