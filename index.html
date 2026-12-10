@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#090909">
+<meta name="description" content="Android Multi IP BR — painel móvel de perfis Android e VPN.">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icon.svg" type="image/svg+xml">
+<title>Android Multi IP BR</title>
+<style>
+:root{color-scheme:dark;--bg:#090909;--panel:#151515;--panel2:#1d1d1d;--line:#303030;--red:#ed2028;--muted:#9a9a9a;--white:#f5f5f5}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -20%,#351014 0,transparent 42%),var(--bg);color:var(--white);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+main{width:min(100%,560px);margin:auto;padding:17px 15px 94px;display:grid;gap:15px}
+header{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.brand{display:flex;align-items:center;gap:10px}.logo{width:43px;height:43px;border:2px solid var(--red);border-radius:12px;display:grid;place-items:center;font-weight:1000;color:var(--red);font-size:18px;box-shadow:0 0 22px #ed202822}
+h1{font-size:16px;line-height:1.15;letter-spacing:.7px;margin:0;font-weight:900}header small{display:block;color:var(--muted);font-size:10px;letter-spacing:2px;margin-top:4px}
+.status{border:1px solid #3a3a3a;border-radius:30px;padding:6px 9px;color:#bdbdbd;font-size:10px;white-space:nowrap}
+.hero{background:linear-gradient(135deg,#211012,#151515 65%);border:1px solid #512126;border-radius:17px;padding:17px;box-shadow:0 12px 35px #0008}
+.eyebrow,.section-label{font-size:10px;letter-spacing:1.7px;color:#b8b8b8;font-weight:800;text-transform:uppercase}
+.hero h2{font-size:23px;line-height:1.1;margin:9px 0 7px}.hero p{margin:0;color:#aaa;font-size:12px;max-width:340px}
+.section-head{display:flex;justify-content:space-between;align-items:center;margin:1px 1px 9px}.section-head strong{font-size:13px}.section-head span{font-size:10px;color:var(--muted)}
+.profiles{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.profile{background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:13px;text-align:left;color:var(--white);min-width:0}
+.profile.active{border-color:var(--red);box-shadow:inset 0 0 0 1px #ed202844}
+.profile-top{display:flex;justify-content:space-between;align-items:center}.device{width:29px;height:37px;border:2px solid #777;border-radius:6px;position:relative}.device:after{content:"";position:absolute;bottom:3px;left:10px;width:5px;height:2px;background:#777;border-radius:3px}
+.profile b{font-size:12px;display:block;margin-top:10px}.profile small{color:var(--muted);font-size:10px}.dot{width:7px;height:7px;border-radius:50%;background:#666}.active .dot{background:#48c987;box-shadow:0 0 9px #48c987}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px}.row strong{font-size:13px}.muted{color:var(--muted);font-size:11px}
+.ip{font-size:21px;font-weight:850;letter-spacing:.5px;margin:9px 0 2px}.ip-note{font-size:10px;color:#d99a9d}
+.btn{border:1px solid #454545;background:#222;color:white;border-radius:9px;padding:10px 12px;font-size:11px;font-weight:800}
+.btn-red{background:var(--red);border-color:var(--red);color:white}
+.btn:active{transform:scale(.98)}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:13px}
+.filebox{border:1px dashed #555;border-radius:11px;padding:15px;text-align:center;margin-top:11px}
+.filebox p{font-size:11px;color:var(--muted);margin:7px 0 11px}
+.notice{border-left:3px solid var(--red);padding:9px 11px;background:#211416;border-radius:0 8px 8px 0;color:#c9b8b9;font-size:10px;line-height:1.5}
+nav{position:fixed;bottom:0;left:0;right:0;background:#101010ee;border-top:1px solid #292929;backdrop-filter:blur(14px);display:flex;justify-content:center;padding:10px max(12px,env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom));z-index:5}
+.navinner{width:min(560px,100%);display:flex;justify-content:space-around}.navitem{font-size:9px;color:#888;text-align:center;display:grid;gap:4px;justify-items:center}.navitem span{font-size:17px}.navitem.active{color:var(--red)}
+@media(max-width:360px){main{padding-inline:11px}.hero h2{font-size:20px}.profile{padding:10px}}
+</style>
+</head>
+<body>
+<main>
+<header><div class="brand"><div class="logo">MI</div><div><h1>ANDROID MULTI IP BR</h1><small>PAINEL DE CONTROLE</small></div></div><div class="status">● MODO LOCAL</div></header>
+<section class="hero"><div class="eyebrow">CENTRAL DE OPERAÇÕES</div><h2>Seu painel.<br>Seu controle.</h2><p>Organize perfis Android, acompanhe conexões e gerencie seus arquivos em um só lugar.</p></section>
+<section><div class="section-head"><strong>Perfis Android</strong><span>2 espaços de demonstração</span></div><div class="profiles">
+<button class="profile active" data-profile="01"><div class="profile-top"><div class="device"></div><i class="dot"></i></div><b>ANDROID 01</b><small>Perfil selecionado</small></button>
+<button class="profile" data-profile="02"><div class="profile-top"><div class="device"></div><i class="dot"></i></div><b>ANDROID 02</b><small>Perfil de demonstração</small></button>
+</div></section>
+<section class="panel"><div class="row"><strong>Conexão VPN</strong><span class="muted">Não conectada</span></div><div class="ip">— — — —</div><div class="ip-note">IP público ainda não consultado</div><div class="actions"><button class="btn btn-red" id="vpn">CONFIGURAR VPN</button><button class="btn" id="refresh">VERIFICAR IP</button></div></section>
+<section class="panel"><div class="row"><strong>Arquivos APK</strong><span class="muted">Instalação manual</span></div><div class="filebox"><div style="font-size:24px">⇧</div><p>Selecione um arquivo APK armazenado no aparelho.</p><button class="btn" id="choose">ESCOLHER APK</button><input id="apk" type="file" accept=".apk,application/vnd.android.package-archive" hidden></div><p class="muted" id="fileName">Nenhum arquivo selecionado.</p></section>
+<section class="panel"><div class="row"><strong>Diagnóstico do aparelho</strong><span class="muted">Informações básicas</span></div><div class="row" style="margin-top:12px"><span class="muted">Plataforma</span><b style="font-size:11px">Android</b></div><div class="row" style="margin-top:8px"><span class="muted">Navegador</span><b id="browser" style="font-size:11px">Detectando…</b></div></section>
+<div class="notice">VERSÃO INICIAL — esta tela é um protótipo PWA. Ainda não cria máquinas virtuais Android, não conecta VPN nem altera o IP. A instalação de APK é feita pelo instalador do próprio Android, com sua confirmação.</div>
+</main>
+<nav><div class="navinner"><div class="navitem active"><span>▦</span>INÍCIO</div><div class="navitem"><span>◉</span>PERFIS</div><div class="navitem"><span>⇄</span>VPN</div><div class="navitem"><span>⚙</span>AJUSTES</div></div></nav>
+<script>
+document.querySelectorAll('[data-profile]').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('[data-profile]').forEach(x=>x.classList.remove('active'));b.classList.add('active');document.querySelector('.profile.active small').textContent='Perfil selecionado';document.querySelectorAll('.profile:not(.active) small').forEach(x=>x.textContent='Perfil de demonstração')}));
+document.getElementById('choose').addEventListener('click',()=>document.getElementById('apk').click());
+document.getElementById('apk').addEventListener('change',e=>{const f=e.target.files[0];document.getElementById('fileName').textContent=f?'Selecionado: '+f.name:'Nenhum arquivo selecionado.'});
+document.getElementById('vpn').addEventListener('click',()=>alert('A integração VPN nativa será desenvolvida na próxima etapa. Este protótipo ainda não conecta provedores.'));
+document.getElementById('refresh').addEventListener('click',()=>alert('A consulta de IP será ativada quando a integração de rede estiver pronta.'));
+document.getElementById('browser').textContent=navigator.userAgent.includes('Android')?'Android / navegador móvel':'Navegador web';
+if('serviceWorker' in navigator && location.protocol!=='file:')window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+</script>
+</body></html>
