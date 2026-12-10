@@ -2,7 +2,7 @@ name: Build Android APK
 
 on:
   push:
-    branches: [android-native-foundation]
+    branches: [android-native-foundation, virtual-engine-integration]
   workflow_dispatch:
 
 jobs:
