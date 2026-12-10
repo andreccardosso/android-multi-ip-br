@@ -1,0 +1,46 @@
+name: VirtualApp engine compatibility build
+
+on:
+  push:
+    branches: [virtual-engine-integration]
+    paths:
+      - ".github/workflows/virtualapp-engine.yml"
+      - "ENGINE-INTEGRATION-STATUS.md"
+  workflow_dispatch:
+
+jobs:
+  build-engine:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Android Multi IP BR
+        uses: actions/checkout@v4
+      - name: Checkout VirtualApp engine (pinned source)
+        uses: actions/checkout@v4
+        with:
+          repository: f0restw0w/VirtualApp_16
+          ref: b3c634ad7941765df3da84a207aca94b7861afae
+          path: engine-source
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+      - name: Install Android SDK and NDK
+        run: |
+          sdkmanager "platforms;android-34" "build-tools;30.0.0" "ndk;21.4.7075529"
+      - name: Build VirtualApp engine reference APK
+        working-directory: engine-source
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug
+      - name: Upload engine compatibility APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: virtualapp-engine-reference-arm64
+          path: |
+            engine-source/app/build/outputs/apk/debug/*arm64-v8a*.apk
+            engine-source/app/build/outputs/apk/debug/*universal*.apk
+          if-no-files-found: error
+          retention-days: 7
