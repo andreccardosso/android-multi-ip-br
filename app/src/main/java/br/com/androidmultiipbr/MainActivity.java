@@ -6,6 +6,8 @@ import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.LinkProperties;
+import android.net.VpnService;
+import android.content.Intent;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebView;
@@ -16,6 +18,7 @@ import java.net.Inet4Address;
 import java.net.InetAddress;
 
 public class MainActivity extends Activity {
+    private static final int VPN_PERMISSION_REQUEST = 4101;
     private WebView webView;
     private ConnectivityManager connectivityManager;
     private ConnectivityManager.NetworkCallback networkCallback;
@@ -33,6 +36,7 @@ public class MainActivity extends Activity {
         webView.getSettings().setDomStorageEnabled(true);
         webView.getSettings().setAllowFileAccess(false);
         webView.addJavascriptInterface(new NetworkBridge(), "AndroidNetwork");
+        webView.addJavascriptInterface(new VpnBridge(), "AndroidVpn");
         webView.setWebViewClient(new WebViewClient() {
             @Override
             public void onPageFinished(WebView view, String url) {
@@ -92,6 +96,33 @@ public class MainActivity extends Activity {
         return data;
     }
 
+
+    private class VpnBridge {
+        @JavascriptInterface
+        public void requestPermission() {
+            runOnUiThread(() -> {
+                Intent permissionIntent = VpnService.prepare(MainActivity.this);
+                if (permissionIntent == null) notifyVpnPermission(true);
+                else startActivityForResult(permissionIntent, VPN_PERMISSION_REQUEST);
+            });
+        }
+    }
+
+    private void notifyVpnPermission(boolean granted) {
+        if (webView != null) {
+            webView.evaluateJavascript(
+                "window.onAndroidVpnPermissionResult && window.onAndroidVpnPermissionResult(" + granted + ");",
+                null
+            );
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == VPN_PERMISSION_REQUEST) notifyVpnPermission(resultCode == RESULT_OK);
+    }
+
     private class NetworkBridge {
         @JavascriptInterface
         public String getStatus() {
@@ -106,8 +137,12 @@ public class MainActivity extends Activity {
             "p.innerHTML='<div style=\"color:#e02028;font-weight:bold;margin-bottom:8px\">DIAGNÓSTICO NATIVO DE REDE</div>'+" +
             "'<div id=\"nns-type\">Rede: verificando...</div>'+" +
             "'<div id=\"nns-status\" style=\"margin-top:6px\">Internet: verificando...</div>'+" +
-            "'<div id=\"nns-ip\" style=\"margin-top:6px;color:#aaa\">IP local: —</div>';" +
+            "'<div id=\"nns-ip\" style=\"margin-top:6px;color:#aaa\">IP local: —</div>'+" +
+            "'<button id=\"nns-vpn-btn\" style=\"margin-top:12px;padding:10px 14px;border:0;border-radius:8px;background:#e02028;color:white;font-weight:bold\">PREPARAR VPN</button>'+" +
+            "'<div id=\"nns-vpn-status\" style=\"margin-top:8px;color:#aaa\">VPN: aguardando autorização</div>';" +
+            "window.onAndroidVpnPermissionResult=function(ok){var s=document.getElementById('nns-vpn-status');if(s){s.textContent=ok?'VPN: autorização do Android concedida':'VPN: autorização não concedida';s.style.color=ok?'#38c879':'#ff5b5b';}};" +
             "var target=document.querySelector('main')||document.body;target.insertBefore(p,target.firstChild);" +
+            "document.getElementById('nns-vpn-btn').onclick=function(){AndroidVpn.requestPermission();document.getElementById('nns-vpn-status').textContent='VPN: aguardando confirmação do Android';};" +
             "function refresh(){try{var n=JSON.parse(AndroidNetwork.getStatus());" +
             "document.getElementById('nns-type').textContent='Rede: '+n.type;" +
             "document.getElementById('nns-status').textContent='Internet: '+n.status;" +
