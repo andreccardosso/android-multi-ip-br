@@ -429,6 +429,7 @@ public class MainActivity extends Activity {
     // Só tenta recuperar o túnel quando há internet física validada.
     // A intenção de reconectar é ativada pelo usuário ao tocar em CONECTAR
     // e desativada imediatamente quando ele escolhe DESCONECTAR.
+    // A recuperação respeita a escolha explícita de desconexão do usuário.
     private boolean hasValidatedPhysicalNetwork() {
         try {
             for (Network network : connectivityManager.getAllNetworks()) {
