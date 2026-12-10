@@ -1,5 +1,6 @@
 package br.com.androidmultiipbr;
 
+import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
@@ -8,6 +9,7 @@ import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.Color;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.Button;
@@ -28,6 +30,7 @@ import java.util.concurrent.Executors;
 /** Tela dos espaços ANDROID 01 e ANDROID 02. */
 public class SpacesActivity extends Activity {
     private static final int PICK_APK = 4201;
+    private static final int PERMISSIONS = 4202;
     private static final int RED = Color.rgb(237, 32, 40);
     private static final int PANEL = Color.rgb(29, 29, 29);
 
@@ -71,6 +74,17 @@ public class SpacesActivity extends Activity {
         scroll.addView(root);
         setContentView(scroll);
         reload();
+        if (state == null) requestClonePermissions();
+    }
+
+    /** A partir do Android 13, notificações e mídia precisam ser pedidas em tempo de execução. */
+    private void requestClonePermissions() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return;
+        requestPermissions(new String[]{
+                Manifest.permission.POST_NOTIFICATIONS,
+                Manifest.permission.READ_MEDIA_IMAGES,
+                Manifest.permission.READ_MEDIA_VIDEO,
+                Manifest.permission.READ_MEDIA_AUDIO}, PERMISSIONS);
     }
 
     @Override protected void onSaveInstanceState(Bundle out) {

@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.os.Process;
 
 import com.lody.virtual.client.core.InstallStrategy;
 import com.lody.virtual.client.core.VirtualCore;
@@ -13,8 +14,13 @@ import com.lody.virtual.os.VUserManager;
 import com.lody.virtual.remote.InstallResult;
 import com.lody.virtual.remote.InstalledAppInfo;
 
+import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Enumeration;
 import java.util.List;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 
 /** Operações sobre os espaços virtuais. Chamar sempre fora da thread principal. */
 final class VirtualSpaces {
@@ -63,6 +69,7 @@ final class VirtualSpaces {
      * @param path APK único, ou a pasta do app quando ele usa APKs divididos.
      */
     static void add(String path, String packageName, int space) {
+        checkArchitecture(path);
         int user = userId(space);
         VirtualCore core = VirtualCore.get();
         boolean existed = core.isAppInstalled(packageName);
@@ -76,6 +83,33 @@ final class VirtualSpaces {
         }
         // Na primeira instalação o motor sempre inclui o usuário 0; desfaz se o destino é outro.
         if (!existed && user != 0) core.uninstallPackageAsUser(packageName, 0);
+    }
+
+    /** O motor não tem auxiliar 32 bits: em aparelho 64 bits, app só 32 bits não abre. */
+    private static void checkArchitecture(String path) {
+        if (!Process.is64Bit()) return;
+        File source = new File(path);
+        File[] apks = source.isDirectory()
+                ? source.listFiles((dir, name) -> name.endsWith(".apk"))
+                : new File[]{source};
+        if (apks == null) return;
+        boolean hasNative = false;
+        for (File apk : apks) {
+            try (ZipFile zip = new ZipFile(apk)) {
+                Enumeration<? extends ZipEntry> entries = zip.entries();
+                while (entries.hasMoreElements()) {
+                    String name = entries.nextElement().getName();
+                    if (!name.startsWith("lib/") || !name.endsWith(".so")) continue;
+                    if (name.startsWith("lib/arm64-v8a/")) return;
+                    hasNative = true;
+                }
+            } catch (IOException e) {
+                throw new IllegalStateException("Não foi possível ler o APK.", e);
+            }
+        }
+        if (hasNative) {
+            throw new IllegalStateException("Este app é só 32 bits e não funciona nos espaços virtuais.");
+        }
     }
 
     static void open(String packageName, int space) {

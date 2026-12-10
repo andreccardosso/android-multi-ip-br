@@ -34,5 +34,7 @@ O repositório de origem publica uma cópia da Apache License 2.0. Antes de dist
 - O workflow principal compila o módulo `lib` do motor como AAR e o liga ao app.
 - `MultiIpApp` inicializa o motor; `SpacesActivity` clona, instala, abre e remove apps nos espaços ANDROID 01 e 02.
 - `targetSdk` reduzido para 33.
+- No Android 13+, a tela dos espaços pede permissão de notificações e mídia.
+- Apps só 32 bits são recusados em aparelhos 64 bits, com aviso (o motor não tem auxiliar 32 bits).
 - Falta testar no Xiaomi 12C / Android 14.
 - A VPN continua sendo uma só para o aparelho: os dois espaços usam o mesmo IP ao mesmo tempo.
