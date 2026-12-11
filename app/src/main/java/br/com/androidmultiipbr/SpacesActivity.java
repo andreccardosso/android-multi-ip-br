@@ -4,6 +4,7 @@ import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.ClipData;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
@@ -182,30 +183,117 @@ public class SpacesActivity extends Activity {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("application/vnd.android.package-archive");
+        intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
         startActivityForResult(intent, PICK_APK);
     }
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode != PICK_APK || resultCode != RESULT_OK || data == null || data.getData() == null) return;
-        final Uri uri = data.getData();
+        if (requestCode != PICK_APK || resultCode != RESULT_OK || data == null) return;
+
+        List<Uri> selected = new ArrayList<>();
+        ClipData clip = data.getClipData();
+        if (clip != null) {
+            for (int i = 0; i < clip.getItemCount(); i++) {
+                Uri uri = clip.getItemAt(i).getUri();
+                if (uri != null && !selected.contains(uri)) selected.add(uri);
+            }
+        } else if (data.getData() != null) {
+            selected.add(data.getData());
+        }
+        if (selected.isEmpty()) {
+            status.setText("Nenhum arquivo APK foi selecionado.");
+            return;
+        }
+
         final int target = apkSpace;
-        run("Copiando APK...", () -> {
-            File apk = new File(getCacheDir(), "importado.apk");
+        run(selected.size() == 1 ? "Importando APK..." : "Validando Split APKs...", () -> {
+            File folder = new File(getCacheDir(), "importacao_" + System.currentTimeMillis());
+            if (!folder.mkdirs()) throw new IllegalStateException("Não foi possível preparar a importação.");
             try {
-                try (InputStream in = getContentResolver().openInputStream(uri);
-                     OutputStream out = new FileOutputStream(apk)) {
-                    byte[] buffer = new byte[65536];
-                    for (int n; (n = in.read(buffer)) > 0; ) out.write(buffer, 0, n);
+                String packageName = null;
+                int versionCode = -1;
+                boolean hasBase = false;
+                List<String> splitNames = new ArrayList<>();
+
+                for (int i = 0; i < selected.size(); i++) {
+                    File temp = new File(folder, "validar_" + i + ".apk");
+                    copyUri(selected.get(i), temp);
+                    PackageInfo info = getPackageManager().getPackageArchiveInfo(temp.getAbsolutePath(), 0);
+                    if (info == null || info.applicationInfo == null || info.packageName == null) {
+                        throw new IllegalStateException("Um dos arquivos selecionados não é um APK válido.");
+                    }
+                    if (packageName == null) {
+                        packageName = info.packageName;
+                        versionCode = info.versionCode;
+                    } else if (!packageName.equals(info.packageName) || versionCode != info.versionCode) {
+                        throw new IllegalStateException("Selecione somente APKs do mesmo aplicativo e da mesma versão.");
+                    }
+
+                    String splitName = null;
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        splitName = info.applicationInfo.splitName;
+                    } else if (selected.size() > 1) {
+                        throw new IllegalStateException("Importação de Split APKs exige Android 8 ou superior.");
+                    }
+
+                    String destinationName;
+                    if (splitName == null || splitName.isEmpty()) {
+                        if (hasBase) throw new IllegalStateException("Foi selecionado mais de um APK principal.");
+                        hasBase = true;
+                        destinationName = "base.apk";
+                    } else {
+                        if (splitNames.contains(splitName)) throw new IllegalStateException("Há arquivos divididos repetidos.");
+                        splitNames.add(splitName);
+                        destinationName = "split_" + splitName.replaceAll("[^a-zA-Z0-9_.-]", "_") + ".apk";
+                    }
+
+                    File destination = new File(folder, destinationName);
+                    if (!temp.renameTo(destination)) {
+                        copyFile(temp, destination);
+                        temp.delete();
+                    }
                 }
-                PackageInfo info = getPackageManager().getPackageArchiveInfo(apk.getAbsolutePath(), 0);
-                if (info == null) throw new IllegalStateException("Arquivo APK inválido.");
-                VirtualSpaces.add(apk.getAbsolutePath(), info.packageName, target);
+
+                if (!hasBase) {
+                    throw new IllegalStateException("O APK principal não foi selecionado. Marque também o arquivo base.");
+                }
+
+                String installPath = selected.size() == 1
+                        ? new File(folder, "base.apk").getAbsolutePath()
+                        : folder.getAbsolutePath();
+                VirtualSpaces.add(installPath, packageName, target);
             } finally {
-                apk.delete();
+                deleteTree(folder);
             }
             runOnUiThread(this::reload);
         });
+    }
+
+    private void copyUri(Uri uri, File destination) throws Exception {
+        try (InputStream in = getContentResolver().openInputStream(uri);
+             OutputStream out = new FileOutputStream(destination)) {
+            if (in == null) throw new IllegalStateException("Não foi possível abrir um dos arquivos selecionados.");
+            byte[] buffer = new byte[65536];
+            for (int n; (n = in.read(buffer)) > 0; ) out.write(buffer, 0, n);
+        }
+    }
+
+    private void copyFile(File source, File destination) throws Exception {
+        try (InputStream in = new java.io.FileInputStream(source);
+             OutputStream out = new FileOutputStream(destination)) {
+            byte[] buffer = new byte[65536];
+            for (int n; (n = in.read(buffer)) > 0; ) out.write(buffer, 0, n);
+        }
+    }
+
+    private void deleteTree(File file) {
+        if (file == null || !file.exists()) return;
+        if (file.isDirectory()) {
+            File[] children = file.listFiles();
+            if (children != null) for (File child : children) deleteTree(child);
+        }
+        file.delete();
     }
 
     private void install(String path, String packageName, int target) {
