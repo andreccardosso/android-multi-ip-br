@@ -212,7 +212,7 @@ public class SpacesActivity extends Activity {
             if (!folder.mkdirs()) throw new IllegalStateException("Não foi possível preparar a importação.");
             try {
                 String packageName = null;
-                int versionCode = -1;
+                long versionCode = -1L;
                 boolean hasBase = false;
                 List<String> splitNames = new ArrayList<>();
 
@@ -225,14 +225,14 @@ public class SpacesActivity extends Activity {
                     }
                     if (packageName == null) {
                         packageName = info.packageName;
-                        versionCode = info.versionCode;
-                    } else if (!packageName.equals(info.packageName) || versionCode != info.versionCode) {
+                        versionCode = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P ? info.getLongVersionCode() : info.versionCode;
+                    } else if (!packageName.equals(info.packageName) || versionCode != (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P ? info.getLongVersionCode() : info.versionCode)) {
                         throw new IllegalStateException("Selecione somente APKs do mesmo aplicativo e da mesma versão.");
                     }
 
                     String splitName = null;
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        splitName = info.applicationInfo.splitName;
+                        splitName = info.splitName;
                     } else if (selected.size() > 1) {
                         throw new IllegalStateException("Importação de Split APKs exige Android 8 ou superior.");
                     }
