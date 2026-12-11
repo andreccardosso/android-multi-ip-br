@@ -232,7 +232,7 @@ public class SpacesActivity extends Activity {
 
                     String splitName = null;
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        splitName = info.splitName;
+                        splitName = (info.splitNames != null && info.splitNames.length > 0) ? info.splitNames[0] : null;
                     } else if (selected.size() > 1) {
                         throw new IllegalStateException("Importação de Split APKs exige Android 8 ou superior.");
                     }
