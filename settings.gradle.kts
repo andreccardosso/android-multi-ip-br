@@ -16,4 +16,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "AndroidMultiIPBR"
-include(":app")
+include(":app", ":network-probe")
