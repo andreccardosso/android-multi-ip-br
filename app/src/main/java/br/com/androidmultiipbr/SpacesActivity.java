@@ -5,7 +5,6 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.ClipData;
-import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.Color;
@@ -114,12 +113,20 @@ public class SpacesActivity extends Activity {
     }
 
     private void reload() {
+        reload(null);
+    }
+
+    private void reload(String notice) {
         final int current = space;
         for (int i = 0; i < 2; i++) tabs[i].setBackgroundColor(i == current ? RED : PANEL);
         list.removeAllViews();
         run("Carregando...", () -> {
             List<VirtualSpaces.App> apps = VirtualSpaces.list(this, current);
-            runOnUiThread(() -> { if (current == space) show(apps, current); });
+            runOnUiThread(() -> {
+                if (current != space) return;
+                show(apps, current);
+                if (notice != null) status.setText(notice);
+            });
         });
     }
 
@@ -138,7 +145,7 @@ public class SpacesActivity extends Activity {
                     .setNegativeButton("CANCELAR", null)
                     .setPositiveButton("REMOVER", (d, w) -> run("Removendo...", () -> {
                         VirtualSpaces.remove(app.packageName, current);
-                        runOnUiThread(this::reload);
+                        runOnUiThread(() -> reload());
                     }))
                     .show()));
             list.addView(row);
@@ -220,21 +227,21 @@ public class SpacesActivity extends Activity {
                 for (int i = 0; i < selected.size(); i++) {
                     File temp = new File(folder, "validar_" + i + ".apk");
                     copyUri(selected.get(i), temp);
-                    PackageInfo info = getPackageManager().getPackageArchiveInfo(temp.getAbsolutePath(), 0);
-                    if (info == null || info.applicationInfo == null || info.packageName == null) {
-                        throw new IllegalStateException("Um dos arquivos selecionados não é um APK válido.");
+                    ApkManifest info;
+                    try {
+                        info = ApkManifest.read(temp);
+                    } catch (java.io.IOException e) {
+                        throw new IllegalStateException("Um dos arquivos selecionados não é um APK válido.", e);
                     }
                     if (packageName == null) {
                         packageName = info.packageName;
-                        versionCode = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P ? info.getLongVersionCode() : info.versionCode;
-                    } else if (!packageName.equals(info.packageName) || versionCode != (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P ? info.getLongVersionCode() : info.versionCode)) {
+                        versionCode = info.versionCode;
+                    } else if (!packageName.equals(info.packageName) || versionCode != info.versionCode) {
                         throw new IllegalStateException("Selecione somente APKs do mesmo aplicativo e da mesma versão.");
                     }
 
-                    String splitName = null;
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        splitName = (info.splitNames != null && info.splitNames.length > 0) ? info.splitNames[0] : null;
-                    } else if (selected.size() > 1) {
+                    String splitName = info.splitName;
+                    if (splitName != null && Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
                         throw new IllegalStateException("Importação de Split APKs exige Android 8 ou superior.");
                     }
 
@@ -267,7 +274,7 @@ public class SpacesActivity extends Activity {
             } finally {
                 deleteTree(folder);
             }
-            runOnUiThread(this::reload);
+            runOnUiThread(() -> reload());
         });
     }
 
@@ -300,7 +307,7 @@ public class SpacesActivity extends Activity {
     private void install(String path, String packageName, int target) {
         run("Instalando no espaço virtual...", () -> {
             VirtualSpaces.add(path, packageName, target);
-            runOnUiThread(this::reload);
+            runOnUiThread(() -> reload());
         });
     }
 
@@ -315,8 +322,7 @@ public class SpacesActivity extends Activity {
             }
             VirtualSpaces.add(apk.getAbsolutePath(), "br.com.androidmultiipbr.probe", target);
             runOnUiThread(() -> {
-                status.setText("Diagnóstico instalado no ANDROID 0" + (target + 1) + ". Toque em ABRIR para testar.");
-                reload();
+                reload("Diagnóstico instalado no ANDROID 0" + (target + 1) + ". Toque em ABRIR para testar.");
             });
         });
     }
