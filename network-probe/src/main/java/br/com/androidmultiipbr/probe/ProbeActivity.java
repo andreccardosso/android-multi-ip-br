@@ -103,33 +103,11 @@ public final class ProbeActivity extends Activity {
     }
 
     private String processName() {
-        if (Build.VERSION.SDK_INT >= 28) return ApplicationProcessName.get();
+        if (Build.VERSION.SDK_INT >= 28) return android.app.Application.getProcessName();
         return "API antiga";
     }
 
-    private static final class ApplicationProcessName {
-        static String get() {
-            try {
-                for (android.app.ActivityManager.RunningAppProcessInfo p :
-                        ((android.app.ActivityManager) ProbeHolder.activity.getSystemService(ACTIVITY_SERVICE)).getRunningAppProcesses()) {
-                    if (p.pid == Process.myPid()) return p.processName;
-                }
-            } catch (Exception ignored) {}
-            return "indisponível";
-        }
-    }
-
-    private static final class ProbeHolder {
-        static Activity activity;
-    }
-
-    @Override protected void onResume() {
-        super.onResume();
-        ProbeHolder.activity = this;
-    }
-
     @Override protected void onDestroy() {
-        ProbeHolder.activity = null;
         executor.shutdownNow();
         super.onDestroy();
     }
