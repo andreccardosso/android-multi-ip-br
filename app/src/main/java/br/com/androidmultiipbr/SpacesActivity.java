@@ -61,6 +61,7 @@ public class SpacesActivity extends Activity {
         root.addView(tabRow);
         root.addView(button("CLONAR APP INSTALADO", RED, v -> pickInstalledApp()));
         root.addView(button("INSTALAR ARQUIVO APK", PANEL, v -> pickApk()));
+        root.addView(button("INSTALAR TESTE DE VPN NESTE ESPAÇO", RED, v -> installNetworkProbe()));
 
         status = text("", 13, Color.LTGRAY);
         status.setPadding(0, dp(8), 0, dp(8));
@@ -300,6 +301,23 @@ public class SpacesActivity extends Activity {
         run("Instalando no espaço virtual...", () -> {
             VirtualSpaces.add(path, packageName, target);
             runOnUiThread(this::reload);
+        });
+    }
+
+    private void installNetworkProbe() {
+        final int target = space;
+        run("Preparando diagnóstico de rede...", () -> {
+            File apk = new File(getCacheDir(), "multi-ip-network-probe.apk");
+            try (InputStream in = getAssets().open("network-probe.apk");
+                 OutputStream out = new FileOutputStream(apk)) {
+                byte[] buffer = new byte[65536];
+                for (int n; (n = in.read(buffer)) > 0; ) out.write(buffer, 0, n);
+            }
+            VirtualSpaces.add(apk.getAbsolutePath(), "br.com.androidmultiipbr.probe", target);
+            runOnUiThread(() -> {
+                status.setText("Diagnóstico instalado no ANDROID 0" + (target + 1) + ". Toque em ABRIR para testar.");
+                reload();
+            });
         });
     }
 
