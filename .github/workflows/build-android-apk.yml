@@ -39,8 +39,13 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Build virtual network probe APK
+        run: |
+          gradle :network-probe:assembleDebug
+          mkdir -p app/src/main/assets
+          cp network-probe/build/outputs/apk/debug/network-probe-debug.apk app/src/main/assets/network-probe.apk
       - name: Build debug APK
-        run: gradle :app:assembleDebug :network-probe:assembleDebug
+        run: gradle :app:assembleDebug
       - name: Upload app and virtual network probe APKs
         uses: actions/upload-artifact@v4
         with:
