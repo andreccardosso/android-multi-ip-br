@@ -64,6 +64,10 @@ public class MainActivity extends Activity {
         webView.addJavascriptInterface(new VpnBridge(), "AndroidVpn");
         webView.addJavascriptInterface(new SpacesBridge(), "AndroidSpaces");
         webView.setWebViewClient(new WebViewClient() {
+            // As pontes nativas só podem ficar expostas à página que vem dentro do APK.
+            @Override public boolean shouldOverrideUrlLoading(WebView view, String url) {
+                return !url.startsWith("file:///android_asset/");
+            }
             @Override public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
                 installNetworkPanel();
@@ -72,7 +76,7 @@ public class MainActivity extends Activity {
         webView.setWebChromeClient(new WebChromeClient());
         setContentView(webView);
 
-        if (savedInstanceState == null) webView.loadUrl("https://android-multi-ip-br.vercel.app/");
+        if (savedInstanceState == null) webView.loadUrl("file:///android_asset/index.html");
         else webView.restoreState(savedInstanceState);
         registerNetworkMonitor();
     }

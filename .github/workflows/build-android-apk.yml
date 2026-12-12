@@ -2,7 +2,7 @@ name: Build Android APK
 
 on:
   push:
-    branches: [android-native-foundation, virtual-engine-integration, "claude/**"]
+    branches: [main, android-native-foundation, virtual-engine-integration, "claude/**"]
   workflow_dispatch:
 
 jobs:
@@ -44,12 +44,32 @@ jobs:
           gradle :network-probe:assembleDebug
           mkdir -p app/src/main/assets
           cp network-probe/build/outputs/apk/debug/network-probe-debug.apk app/src/main/assets/network-probe.apk
-      - name: Build debug APK
-        run: gradle :app:assembleDebug
-      - name: Upload app and virtual network probe APKs
+      - name: Preparar chave de assinatura
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          SECRET_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          KEY="$RUNNER_TEMP/release.p12"
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$KEY"
+            PASS="$SECRET_PASSWORD"
+            NAME=android-multi-ip-br-release
+          else
+            PASS=temporaria123
+            keytool -genkeypair -keystore "$KEY" -storetype PKCS12 -storepass "$PASS" -alias multiip -keyalg RSA -keysize 2048 -validity 30 -dname CN=Teste
+            NAME=android-multi-ip-br-TESTE-chave-temporaria
+            echo "::warning::Sem os secrets de assinatura: este APK usa chave temporária e não serve para publicar."
+          fi
+          echo "KEYSTORE_FILE=$KEY" >> "$GITHUB_ENV"
+          echo "KEYSTORE_PASSWORD=$PASS" >> "$GITHUB_ENV"
+          echo "APK_NAME=$NAME" >> "$GITHUB_ENV"
+      - name: Build release APK
+        run: gradle :app:assembleRelease
+      - name: Verificar assinatura
+        run: $ANDROID_HOME/build-tools/30.0.0/apksigner verify --verbose app/build/outputs/apk/release/app-release.apk
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: android-multi-ip-br-debug-and-network-probe
-          path: |
-            app/build/outputs/apk/debug/app-debug.apk
-            network-probe/build/outputs/apk/debug/network-probe-debug.apk
+          name: ${{ env.APK_NAME }}
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error

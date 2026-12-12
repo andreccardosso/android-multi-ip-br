@@ -11,8 +11,9 @@
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
     <application
         android:name=".MultiIpApp"
-        tools:replace="android:allowBackup,android:label,android:theme"
+        tools:replace="android:allowBackup,android:label,android:theme,android:icon"
         android:allowBackup="false"
+        android:icon="@drawable/ic_launcher"
         android:label="Android Multi IP BR"
         android:theme="@android:style/Theme.Material.NoActionBar"
         android:usesCleartextTraffic="false">

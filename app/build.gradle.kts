@@ -18,9 +18,24 @@ android {
         // O motor virtual ainda não suporta targetSdk 34+.
         targetSdk = 33
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
-        versionCode = 1
+        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 1
         versionName = "1.0.0"
     }
+
+    // A chave de assinatura vem de variáveis de ambiente e nunca é gravada no repositório.
+    val keystore = System.getenv("KEYSTORE_FILE")
+    if (keystore != null) {
+        signingConfigs.create("release") {
+            storeFile = file(keystore)
+            storePassword = System.getenv("KEYSTORE_PASSWORD")
+            keyAlias = "multiip"
+            keyPassword = System.getenv("KEYSTORE_PASSWORD")
+        }
+        buildTypes.getByName("release") { signingConfig = signingConfigs.getByName("release") }
+    }
+
+    // Distribuição direta por APK: o targetSdk 33 é exigido pelo motor virtual.
+    lint { checkReleaseBuilds = false }
 }
 
 
