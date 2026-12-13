@@ -61,8 +61,7 @@ public class SpacesActivity extends Activity {
         root.addView(button("CLONAR APP INSTALADO", RED, v -> pickInstalledApp()));
         root.addView(button("INSTALAR ARQUIVO APK", PANEL, v -> pickApk()));
         root.addView(button("INSTALAR TESTE DE VPN NESTE ESPAÇO", RED, v -> installNetworkProbe()));
-        root.addView(button("VINCULAR WHATSAPP WEB", RED, v ->
-                startActivity(new Intent(this, WhatsAppWebActivity.class))));
+        root.addView(button("INSTALAR WHATSAPP NOS DOIS ESPAÇOS", RED, v -> installWhatsAppBoth()));
 
         status = text("", 13, Color.LTGRAY);
         status.setPadding(0, dp(8), 0, dp(8));
@@ -310,6 +309,26 @@ public class SpacesActivity extends Activity {
         run("Instalando no espaço virtual...", () -> {
             VirtualSpaces.add(path, packageName, target);
             runOnUiThread(() -> reload());
+        });
+    }
+
+    private void installWhatsAppBoth() {
+        run("Preparando WhatsApp para ANDROID 01 e 02...", () -> {
+            final String packageName = "com.whatsapp";
+            android.content.pm.ApplicationInfo app;
+            try {
+                app = getPackageManager().getApplicationInfo(packageName, 0);
+            } catch (PackageManager.NameNotFoundException e) {
+                throw new IllegalStateException("Instale primeiro o WhatsApp oficial no Android principal.");
+            }
+            boolean split = app.splitSourceDirs != null && app.splitSourceDirs.length > 0;
+            String source = split ? new File(app.sourceDir).getParent() : app.sourceDir;
+            VirtualSpaces.add(source, packageName, 0);
+            VirtualSpaces.add(source, packageName, 1);
+            runOnUiThread(() -> {
+                space = 0;
+                reload("WhatsApp adicionado aos espaços ANDROID 01 e ANDROID 02.");
+            });
         });
     }
 
