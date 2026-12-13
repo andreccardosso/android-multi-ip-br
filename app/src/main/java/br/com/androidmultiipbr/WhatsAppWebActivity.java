@@ -10,12 +10,11 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.LinearLayout;
-import android.widget.TextView;
+import android.widget.Toast;
 
 /** Abre o WhatsApp Web e facilita o método oficial de vinculação por número. */
 public class WhatsAppWebActivity extends Activity {
     private WebView webView;
-    private TextView status;
     private static final String WHATSAPP_WEB = "https://web.whatsapp.com/";
 
     @Override protected void onCreate(Bundle state) {
@@ -35,7 +34,6 @@ public class WhatsAppWebActivity extends Activity {
 
         Button refresh = button("ATUALIZAR", Color.rgb(70, 70, 70));
         refresh.setOnClickListener(v -> {
-            status.setText("Atualizando WhatsApp Web...");
             webView.reload();
         });
         toolbar.addView(refresh);
@@ -50,18 +48,11 @@ public class WhatsAppWebActivity extends Activity {
                     + "return 'A opção por número não está disponível nesta tela. Confira se o WhatsApp Web oferece esse método.';"
                     + "})()";
             webView.evaluateJavascript(script, result -> {
-                if (result != null) status.setText(result.replace("\\\"", ""));
+                if (result != null) Toast.makeText(this, result.replace("\\\"", ""), Toast.LENGTH_LONG).show();
             });
         });
         toolbar.addView(linkByPhone);
         root.addView(toolbar);
-
-        status = new TextView(this);
-        status.setText("Abrindo WhatsApp Web...");
-        status.setTextColor(Color.LTGRAY);
-        status.setTextSize(12);
-        status.setPadding(dp(12), dp(6), dp(12), dp(6));
-        root.addView(status);
 
         webView = new WebView(this);
         WebSettings settings = webView.getSettings();
@@ -84,11 +75,9 @@ public class WhatsAppWebActivity extends Activity {
         webView.setWebChromeClient(new WebChromeClient());
         webView.setWebViewClient(new WebViewClient() {
             @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
-                status.setText("Conectando ao WhatsApp Web...");
             }
 
             @Override public void onPageFinished(WebView view, String url) {
-                status.setText("WhatsApp Web carregado. Procure a opção de vincular com número de telefone.");
                 CookieManager.getInstance().flush();
             }
 
