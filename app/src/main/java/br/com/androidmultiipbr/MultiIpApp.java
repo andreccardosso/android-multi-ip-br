@@ -8,12 +8,17 @@ import android.widget.Toast;
 
 import com.lody.virtual.client.core.VirtualCore;
 import com.lody.virtual.client.stub.VASettings;
+import com.wireguard.android.backend.GoBackend;
 
 import java.io.File;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
-/** Inicializa o motor virtual em todos os processos (principal, motor e apps clonados). */
+/** Inicializa o motor virtual e restaura a VPN quando o Android inicia o modo Always-on. */
 public class MultiIpApp extends Application {
     private static volatile String engineError;
+    private static final ExecutorService VPN_STARTUP_EXECUTOR =
+            Executors.newSingleThreadExecutor();
 
     static String engineError() { return engineError; }
 
@@ -38,6 +43,25 @@ public class MultiIpApp extends Application {
 
     @Override public void onCreate() {
         super.onCreate();
+
+        // O GoBackend chama este callback quando o Android inicia o VpnService
+        // por causa da opção "VPN sempre ativa" (inclusive após reinicialização).
+        // O perfil permanece criptografado no VpnProfileStore; o Kill Switch do
+        // Android continua bloqueando a rede se não houver perfil ou se a conexão falhar.
+        GoBackend.setAlwaysOnCallback(() -> VPN_STARTUP_EXECUTOR.execute(() -> {
+            try {
+                String config = VpnProfileStore.selectedConfig(getApplicationContext());
+                if (config == null || config.trim().isEmpty()) {
+                    Log.e("MultiIpApp", "Always-on acionado, mas não há perfil WireGuard selecionado.");
+                    return;
+                }
+                String state = VpnManager.connect(getApplicationContext(), config);
+                Log.i("MultiIpApp", "VPN restaurada pelo Always-on do Android: " + state);
+            } catch (Throwable e) {
+                Log.e("MultiIpApp", "Falha ao restaurar a VPN pelo Always-on do Android", e);
+            }
+        }));
+
         if (engineError != null) return;
         try {
             VirtualCore.get().initialize(new VirtualCore.VirtualInitializer() {});
