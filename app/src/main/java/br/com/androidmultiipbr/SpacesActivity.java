@@ -244,7 +244,16 @@ public class SpacesActivity extends Activity {
         run("Procurando quem abre o link...", () -> {
             List<VirtualSpaces.LinkTarget> targets = VirtualSpaces.linkTargets(this, link, target);
             if (targets.isEmpty()) {
-                throw new IllegalStateException("Nenhum app deste espaço abre o link. Clone um navegador aqui.");
+                runOnUiThread(() -> {
+                    if (isFinishing()) return;
+                    new AlertDialog.Builder(this)
+                            .setTitle("Nenhum navegador neste espaço")
+                            .setMessage("Deseja escolher um navegador instalado no celular para cloná-lo no ANDROID 0" + (target + 1) + "?")
+                            .setNegativeButton("CANCELAR", null)
+                            .setPositiveButton("CLONAR NAVEGADOR", (d, w) -> pickBrowserToClone(target))
+                            .show();
+                });
+                return;
             }
             runOnUiThread(() -> {
                 if (isFinishing()) return;
@@ -255,6 +264,45 @@ public class SpacesActivity extends Activity {
                         .setTitle("Abrir com")
                         .setItems(names, (d, which) -> run("Abrindo link...",
                                 () -> VirtualSpaces.openLink(link, targets.get(which).component, target)))
+                        .show();
+            });
+        });
+    }
+
+    /** Oferece clonar um navegador do aparelho quando o espaço ainda não tem um. */
+    private void pickBrowserToClone(int target) {
+        run("Procurando navegadores instalados no celular...", () -> {
+            PackageManager pm = getPackageManager();
+            Intent browserIntent = new Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com"))
+                    .addCategory(Intent.CATEGORY_BROWSABLE);
+            List<ResolveInfo> found = pm.queryIntentActivities(browserIntent, 0);
+            found.sort((a, b) -> Collator.getInstance().compare(
+                    a.loadLabel(pm).toString(), b.loadLabel(pm).toString()));
+            List<ResolveInfo> browsers = new ArrayList<>();
+            List<String> names = new ArrayList<>();
+            List<String> seen = new ArrayList<>();
+            for (ResolveInfo info : found) {
+                String pkg = info.activityInfo.packageName;
+                if (pkg.equals(getPackageName()) || seen.contains(pkg)) continue;
+                seen.add(pkg);
+                browsers.add(info);
+                names.add(info.loadLabel(pm).toString());
+            }
+            runOnUiThread(() -> {
+                if (isFinishing()) return;
+                if (browsers.isEmpty()) {
+                    status.setText("Nenhum navegador compatível foi encontrado no celular. Instale um navegador primeiro.");
+                    return;
+                }
+                new AlertDialog.Builder(this)
+                        .setTitle("Clonar navegador para ANDROID 0" + (target + 1))
+                        .setItems(names.toArray(new String[0]), (d, which) -> {
+                            android.content.pm.ApplicationInfo ai = browsers.get(which).activityInfo.applicationInfo;
+                            boolean split = ai.splitSourceDirs != null && ai.splitSourceDirs.length > 0;
+                            String path = split ? new File(ai.sourceDir).getParent() : ai.sourceDir;
+                            install(path, ai.packageName, target);
+                        })
+                        .setNegativeButton("CANCELAR", null)
                         .show();
             });
         });
