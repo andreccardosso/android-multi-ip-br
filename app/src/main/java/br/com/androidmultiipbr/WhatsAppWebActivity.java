@@ -62,6 +62,12 @@ public class WhatsAppWebActivity extends Activity {
         settings.setJavaScriptCanOpenWindowsAutomatically(true);
         settings.setSupportMultipleWindows(false);
         settings.setLoadsImagesAutomatically(true);
+        // Permite navegar pelo WhatsApp Web em layout desktop no celular.
+        settings.setSupportZoom(true);
+        settings.setBuiltInZoomControls(true);
+        settings.setDisplayZoomControls(false);
+        settings.setUseWideViewPort(true);
+        settings.setLoadWithOverviewMode(true);
         settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setUserAgentString(
                 "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 " +
@@ -72,6 +78,8 @@ public class WhatsAppWebActivity extends Activity {
         cookies.setAcceptThirdPartyCookies(webView, true);
 
         webView.setBackgroundColor(Color.rgb(9, 9, 9));
+        webView.setHorizontalScrollBarEnabled(true);
+        webView.setVerticalScrollBarEnabled(true);
         webView.setWebChromeClient(new WebChromeClient());
         webView.setWebViewClient(new WebViewClient() {
             @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
