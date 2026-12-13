@@ -1,0 +1,75 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [main, android-native-foundation, virtual-engine-integration, "claude/**"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Checkout VirtualApp engine (pinned source)
+        uses: actions/checkout@v4
+        with:
+          repository: f0restw0w/VirtualApp_16
+          ref: b3c634ad7941765df3da84a207aca94b7861afae
+          path: engine-source
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools"
+      - name: Install Android SDK and NDK
+        run: sdkmanager "platforms;android-30" "build-tools;30.0.0" "ndk;21.4.7075529"
+      - name: Build engine AAR
+        working-directory: engine-source
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon :lib:assembleRelease
+          mkdir -p ../app/libs
+          cp lib/build/outputs/aar/*release.aar ../app/libs/virtualapp.aar
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build virtual network probe APK
+        run: |
+          gradle :network-probe:assembleDebug
+          mkdir -p app/src/main/assets
+          cp network-probe/build/outputs/apk/debug/network-probe-debug.apk app/src/main/assets/network-probe.apk
+      - name: Preparar chave de assinatura
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          SECRET_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          KEY="$RUNNER_TEMP/release.p12"
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$KEY"
+            PASS="$SECRET_PASSWORD"
+            NAME=android-multi-ip-br-release
+          else
+            PASS=temporaria123
+            keytool -genkeypair -keystore "$KEY" -storetype PKCS12 -storepass "$PASS" -alias multiip -keyalg RSA -keysize 2048 -validity 30 -dname CN=Teste
+            NAME=android-multi-ip-br-TESTE-chave-temporaria
+            echo "::warning::Sem os secrets de assinatura: este APK usa chave temporária e não serve para publicar."
+          fi
+          echo "KEYSTORE_FILE=$KEY" >> "$GITHUB_ENV"
+          echo "KEYSTORE_PASSWORD=$PASS" >> "$GITHUB_ENV"
+          echo "APK_NAME=$NAME" >> "$GITHUB_ENV"
+      - name: Build release APK
+        run: gradle :app:assembleRelease
+      - name: Verificar assinatura
+        run: $ANDROID_HOME/build-tools/30.0.0/apksigner verify --verbose app/build/outputs/apk/release/app-release.apk
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.APK_NAME }}
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error

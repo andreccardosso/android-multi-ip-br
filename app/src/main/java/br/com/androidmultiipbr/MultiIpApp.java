@@ -1,0 +1,47 @@
+package br.com.androidmultiipbr;
+
+import android.app.Application;
+import android.content.Context;
+import android.util.Log;
+
+import com.lody.virtual.client.core.VirtualCore;
+import com.lody.virtual.client.stub.VASettings;
+
+import java.io.File;
+
+/** Inicializa o motor virtual em todos os processos (principal, motor e apps clonados). */
+public class MultiIpApp extends Application {
+    private static volatile String engineError;
+
+    static String engineError() { return engineError; }
+
+    @Override protected void attachBaseContext(Context base) {
+        super.attachBaseContext(base);
+        try {
+            // O Xposed embutido no motor não é usado e pode travar no Android 14.
+            File flag = base.getFileStreamPath(".disable_xposed");
+            if (!flag.exists()) {
+                File dir = flag.getParentFile();
+                if (dir != null) dir.mkdirs();
+                flag.createNewFile();
+            }
+            VASettings.ENABLE_IO_REDIRECT = true;
+            VASettings.ENABLE_INNER_SHORTCUT = false;
+            VirtualCore.get().startup(base);
+        } catch (Throwable e) {
+            Log.e("MultiIpApp", "Falha ao iniciar o motor virtual", e);
+            engineError = String.valueOf(e.getMessage() == null ? e : e.getMessage());
+        }
+    }
+
+    @Override public void onCreate() {
+        super.onCreate();
+        if (engineError != null) return;
+        try {
+            VirtualCore.get().initialize(new VirtualCore.VirtualInitializer() {});
+        } catch (Throwable e) {
+            Log.e("MultiIpApp", "Falha ao inicializar o motor virtual", e);
+            engineError = String.valueOf(e.getMessage() == null ? e : e.getMessage());
+        }
+    }
+}
