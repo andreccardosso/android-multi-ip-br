@@ -61,6 +61,8 @@ public class SpacesActivity extends Activity {
         root.addView(button("CLONAR APP INSTALADO", RED, v -> pickInstalledApp()));
         root.addView(button("INSTALAR ARQUIVO APK", PANEL, v -> pickApk()));
         root.addView(button("INSTALAR TESTE DE VPN NESTE ESPAÇO", RED, v -> installNetworkProbe()));
+        root.addView(button("VINCULAR WHATSAPP WEB", RED, v ->
+                startActivity(new Intent(this, WhatsAppWebActivity.class))));
 
         status = text("", 13, Color.LTGRAY);
         status.setPadding(0, dp(8), 0, dp(8));
