@@ -2,7 +2,7 @@ name: Build Android APK
 
 on:
   push:
-    branches: [main, android-native-foundation, virtual-engine-integration, "claude/**"]
+    branches: [main, android-native-foundation, virtual-engine-integration, protecao-vpn-sem-vazamento, "claude/**"]
   workflow_dispatch:
 
 jobs:
