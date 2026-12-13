@@ -44,12 +44,15 @@ public class MultiIpApp extends Application {
     @Override public void onCreate() {
         super.onCreate();
 
+        VpnManager.startRecoveryMonitor(getApplicationContext());
+
         // O GoBackend chama este callback quando o Android inicia o VpnService
         // por causa da opção "VPN sempre ativa" (inclusive após reinicialização).
         // O perfil permanece criptografado no VpnProfileStore; o Kill Switch do
         // Android continua bloqueando a rede se não houver perfil ou se a conexão falhar.
         GoBackend.setAlwaysOnCallback(() -> VPN_STARTUP_EXECUTOR.execute(() -> {
             try {
+                VpnManager.setAutoReconnect(getApplicationContext(), true);
                 String config = VpnProfileStore.selectedConfig(getApplicationContext());
                 if (config == null || config.trim().isEmpty()) {
                     Log.e("MultiIpApp", "Always-on acionado, mas não há perfil WireGuard selecionado.");
