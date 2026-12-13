@@ -1,29 +1,30 @@
 # Android Multi IP BR
 
-Protótipo inicial de interface PWA para celular, com visual preto e vermelho gamer.
+App Android nativo com dois espaços virtuais (ANDROID 01 e ANDROID 02) e VPN WireGuard.
 
-## Publicação
+## O que o app faz
 
-O projeto é estático. Pode ser publicado pelo GitHub Pages ou Vercel. Depois de publicado em HTTPS, abra o endereço no Chrome do Android e use **Instalar app** ou **Adicionar à tela inicial**.
+- Clona apps instalados ou importa APKs para cada espaço.
+- Abre um link dentro do espaço escolhido, com a opção "Abrir com".
+- Instala no espaço o APK que um app clonado pede para instalar.
+- Conecta um perfil WireGuard que você importa.
 
-## O que esta versão faz
+## Limites
 
-- Mostra a interface de dois perfis demonstrativos.
-- Permite selecionar um arquivo APK para exibir seu nome.
-- Apresenta áreas preparadas para integração VPN e diagnóstico.
+- A VPN é uma só para o aparelho: os dois espaços usam o mesmo IP ao mesmo tempo.
+- O app não fornece servidores VPN.
+- Apps só 32 bits não abrem em aparelhos 64 bits.
+- O arquivo baixado pode ficar na pasta Downloads do celular.
+- Alguns apps (inclusive navegadores e o WhatsApp) podem não funcionar ou recusar o ambiente virtual.
 
-## O que ainda NÃO faz
+## Roteiro de teste no celular (ainda não executado)
 
-- Não cria instâncias ou máquinas virtuais Android.
-- Não instala APK automaticamente. A instalação real depende do instalador do Android e da confirmação do usuário.
-- Não estabelece conexão VPN, não fornece servidores VPN e não altera o IP público.
-- A consulta de IP ainda não está implementada.
+1. Instalar o APK e conectar a VPN.
+2. No ANDROID 01, instalar o teste de VPN e conferir o IP.
+3. Clonar um navegador para o ANDROID 01.
+4. Usar "Abrir link neste espaço".
+5. Baixar um APK confiável e conferir que ele aparece só no espaço, não no celular.
 
-## Próximas etapas
+## Compilação
 
-1. Validar a interface no Xiaomi 12C / Android 14.
-2. Desenvolver um aplicativo Android nativo para integração segura com o serviço VPN do Android.
-3. Integrar um provedor VPN real, com configuração e autorização do usuário.
-4. Avaliar separadamente a viabilidade de virtualização Android no aparelho.
-
-**Importante:** o painel é apenas uma interface inicial. Não use como se já estivesse oferecendo troca de IP ou isolamento real entre ambientes.
+O GitHub Actions gera o APK (workflow "Build Android APK"). Sem os secrets de assinatura, o APK usa chave temporária.
