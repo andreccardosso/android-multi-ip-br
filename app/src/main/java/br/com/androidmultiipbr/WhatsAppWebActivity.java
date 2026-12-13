@@ -56,20 +56,6 @@ public class WhatsAppWebActivity extends Activity {
         toolbar.addView(linkByPhone);
         root.addView(toolbar);
 
-        TextView instructions = new TextView(this);
-        instructions.setText(
-                "VINCULAÇÃO SEM QR CODE\\n" +
-                "1. Toque em VINCULAR POR NÚMERO quando a tela de entrada aparecer.\\n" +
-                "2. O WhatsApp Web mostrará um código.\\n" +
-                "3. No WhatsApp principal: Dispositivos conectados > Conectar dispositivo > Vincular com número de telefone.\\n" +
-                "4. Digite o código mostrado nesta tela.\\n" +
-                "A opção depende de estar disponível oficialmente no WhatsApp Web.");
-        instructions.setTextColor(Color.WHITE);
-        instructions.setTextSize(13);
-        instructions.setPadding(dp(12), dp(10), dp(12), dp(10));
-        instructions.setBackgroundColor(Color.rgb(29, 29, 29));
-        root.addView(instructions);
-
         status = new TextView(this);
         status.setText("Abrindo WhatsApp Web...");
         status.setTextColor(Color.LTGRAY);
