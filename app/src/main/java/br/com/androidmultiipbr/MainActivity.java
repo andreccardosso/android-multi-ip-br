@@ -324,6 +324,7 @@ public class MainActivity extends Activity {
     private void performWireGuardConnect() {
         pendingVpnConnect = false;
         autoReconnectEnabled = true;
+        VpnManager.setAutoReconnect(getApplicationContext(), true);
         notifyVpnState("CONNECTING", "Iniciando túnel WireGuard...");
         vpnExecutor.execute(() -> {
             try {
@@ -338,6 +339,7 @@ public class MainActivity extends Activity {
 
     private void disconnectWireGuard() {
         autoReconnectEnabled = false;
+        VpnManager.setAutoReconnect(getApplicationContext(), false);
         if (pendingVpnRecovery != null) mainHandler.removeCallbacks(pendingVpnRecovery);
         pendingVpnRecovery = null;
         notifyVpnState("DISCONNECTING", "Desconectando VPN...");
