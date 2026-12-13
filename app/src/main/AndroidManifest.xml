@@ -28,6 +28,9 @@
         <activity
             android:name=".SpacesActivity"
             android:exported="false" />
+        <activity
+            android:name=".WhatsAppWebActivity"
+            android:exported="false" />
         <service
             android:name="com.wireguard.android.backend.GoBackend$VpnService"
             android:permission="android.permission.BIND_VPN_SERVICE"
