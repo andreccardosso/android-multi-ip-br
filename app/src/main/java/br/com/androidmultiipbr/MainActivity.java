@@ -199,6 +199,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void importFile() { runOnUiThread(() -> openVpnFilePicker()); }
         @JavascriptInterface public void connect() { runOnUiThread(() -> connectSelectedWireGuard()); }
         @JavascriptInterface public void disconnect() { runOnUiThread(() -> disconnectWireGuard()); }
+        @JavascriptInterface public void openLockdownSettings() { runOnUiThread(() -> openVpnLockdownSettings()); }
         @JavascriptInterface public void selectProfile(String id) {
             VpnProfileStore.select(getApplicationContext(), id);
             runOnUiThread(() -> refreshVpnUi());
@@ -297,6 +298,16 @@ public class MainActivity extends Activity {
             .show();
     }
 
+    /** Abre as configurações do Android para ativar VPN sempre ativa e bloqueio sem VPN. */
+    private void openVpnLockdownSettings() {
+        try {
+            startActivity(new Intent(android.provider.Settings.ACTION_VPN_SETTINGS));
+        } catch (Exception e) {
+            try { startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS)); }
+            catch (Exception ignored) { notifyVpnState("ERROR", "Não foi possível abrir as configurações de VPN do Android."); }
+        }
+    }
+
     private void connectWireGuard() {
         if (wireGuardConfig.isEmpty()) {
             notifyVpnState("ERROR", "Primeiro importe uma configuração WireGuard.");
@@ -381,13 +392,16 @@ public class MainActivity extends Activity {
             "<button id='nns-vpn-config' style='padding:10px 12px;border:0;border-radius:8px;background:#333;color:white;font-weight:bold'>IMPORTAR CONFIG.</button>" +
             "<button id='nns-vpn-connect' style='padding:10px 12px;border:0;border-radius:8px;background:#e02028;color:white;font-weight:bold'>CONECTAR VPN</button>" +
             "<button id='nns-vpn-disconnect' style='padding:10px 12px;border:0;border-radius:8px;background:#555;color:white;font-weight:bold'>DESCONECTAR</button></div>" +
-            "<div id='nns-vpn-status' style='margin-top:8px;color:#aaa'>VPN: aguardando autorização</div>`;" +
+            "<div id='nns-vpn-status' style='margin-top:8px;color:#aaa'>VPN: aguardando autorização</div>" +
+            "<div style='margin-top:12px;padding:10px;border:1px solid #7a4b20;border-radius:9px;background:#21190f;color:#f0c58b;font-size:12px'>PROTEÇÃO ANTI-VAZAMENTO: depois de conectar, ative no Android <b>VPN sempre ativa</b> e <b>Bloquear conexões sem VPN</b>. Sem esse bloqueio do sistema, uma queda do túnel pode expor a conexão normal.</div>" +
+            "<button id='nns-vpn-lockdown' style='margin-top:9px;padding:11px 13px;border:0;border-radius:8px;background:#ed2028;color:white;font-weight:bold'>CONFIGURAR BLOQUEIO NO ANDROID</button>`;
             "window.onAndroidVpnState=function(state,message){var s=document.getElementById('nns-vpn-status');if(s){s.textContent='VPN: '+message;s.style.color=(state==='CONNECTED'||state==='READY')?'#38c879':(state==='ERROR'?'#ff5b5b':'#aaa');}};" +
             "window.onAndroidPublicIp=function(ip){window.lastPublicIp=ip||'';var e=document.getElementById('nns-public');if(e){e.textContent=ip?'IP público: '+ip:'IP público: falha na consulta';e.style.color=ip?'#38c879':'#ff5b5b';}if(window.refreshVpnIndicator)window.refreshVpnIndicator();};" +
             "window.lastVpnMonitorState=null;window.refreshVpnIndicator=function(){try{var x=JSON.parse(AndroidVpn.getStatus());var el=document.getElementById('nns-vpn-indicator');if(!el)return;var active=x.wireguard==='UP'&&x.vpnTransport;var changed=window.lastVpnMonitorState!==null&&window.lastVpnMonitorState!==active;if(changed){window.lastPublicIp=null;}var ip=document.getElementById('nns-vpn-ip');if(ip)ip.textContent='IP público de saída da VPN: '+(!active?'não conectada':window.lastPublicIp==null?'consultando...':window.lastPublicIp||'consulta falhou');el.textContent=active?'● VPN LIGADA':'● VPN DESLIGADA';el.style.color=active?'#38c879':'#ff7777';el.style.borderColor=active?'#38c879':'#773333';if(changed){var status=document.getElementById('nns-vpn-status');if(status){status.textContent=active?'VPN reconectada. Atualizando IP público...':'ALERTA: a VPN caiu ou foi desconectada!';status.style.color=active?'#38c879':'#ff5b5b';}AndroidNetwork.refreshPublicIp();}window.lastVpnMonitorState=active;}catch(e){var el=document.getElementById('nns-vpn-indicator');if(el){el.textContent='VPN: ESTADO INDISPONÍVEL';el.style.color='#ff7777';}}};var target=document.querySelector('main')||document.body;target.insertBefore(p,target.firstChild);" +
             "document.getElementById('nns-vpn-config').onclick=function(){AndroidVpn.openConfigDialog();};" +
             "document.getElementById('nns-vpn-connect').onclick=function(){AndroidVpn.connect();};" +
             "document.getElementById('nns-vpn-disconnect').onclick=function(){AndroidVpn.disconnect();};" +
+            "document.getElementById('nns-vpn-lockdown').onclick=function(){AndroidVpn.openLockdownSettings();};" +
             "document.getElementById('nns-ip-btn').onclick=function(){document.getElementById('nns-public').textContent='IP público: consultando...';AndroidNetwork.refreshPublicIp();};" +
             "window.refreshAndroidNetwork=function(){try{var n=JSON.parse(AndroidNetwork.getStatus());" +
             "document.getElementById('nns-type').textContent='Rede ativa: '+n.type;" +
