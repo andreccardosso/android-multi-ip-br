@@ -3,11 +3,14 @@ package br.com.androidmultiipbr;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Context;
 import android.content.Intent;
 import android.content.ClipData;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.Color;
+import android.net.ConnectivityManager;
+import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -18,6 +21,9 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
+
+import com.lody.virtual.client.core.VirtualCore;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -33,6 +39,7 @@ import java.util.concurrent.Executors;
 public class SpacesActivity extends Activity {
     private static final int PICK_APK = 4201;
     private static final int PERMISSIONS = 4202;
+    private static final String EXTRA_INSTALL = "install_path";
     private static final int RED = Color.rgb(237, 32, 40);
     private static final int PANEL = Color.rgb(29, 29, 29);
 
@@ -80,6 +87,59 @@ public class SpacesActivity extends Activity {
         setContentView(scroll);
         reload();
         if (state == null) requestClonePermissions();
+        listenInstallRequests(getApplicationContext());
+        if (state == null) handleInstallRequest(getIntent());
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleInstallRequest(intent);
+    }
+
+    /** Sem isto, o pedido de instalação de um app clonado segue para o Android principal. */
+    private void listenInstallRequests(Context app) {
+        executor.execute(() -> {
+            if (MultiIpApp.engineError() != null) return;
+            VirtualCore.get().waitForEngine();
+            VirtualCore.get().setAppRequestListener(new VirtualCore.AppRequestListener() {
+                @Override public void onRequestInstall(String path) {
+                    app.startActivity(new Intent(app, SpacesActivity.class)
+                            .putExtra(EXTRA_INSTALL, path)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                                    | Intent.FLAG_ACTIVITY_CLEAR_TOP
+                                    | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+                }
+
+                @Override public void onRequestUninstall(String packageName) {
+                    Toast.makeText(app, "Remova o app pela tela dos espaços.", Toast.LENGTH_LONG).show();
+                }
+            });
+        });
+    }
+
+    private void handleInstallRequest(Intent intent) {
+        String path = intent.getStringExtra(EXTRA_INSTALL);
+        if (path == null) return;
+        intent.removeExtra(EXTRA_INSTALL);
+        new AlertDialog.Builder(this)
+                .setTitle("Instalar APK em qual espaço?")
+                .setItems(new String[]{"ANDROID 01", "ANDROID 02"}, (d, which) -> {
+                    space = which;
+                    run("Instalando no espaço virtual...", () -> {
+                        String packageName = ApkManifest.read(new File(path)).packageName;
+                        VirtualSpaces.add(path, packageName, which);
+                        runOnUiThread(() -> reload("APK instalado no ANDROID 0" + (which + 1) + "."));
+                    });
+                })
+                .setNegativeButton("CANCELAR", null)
+                .show();
+    }
+
+    private boolean vpnActive() {
+        ConnectivityManager manager = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+        NetworkCapabilities caps = manager.getNetworkCapabilities(manager.getActiveNetwork());
+        return caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN);
     }
 
     /** A partir do Android 13, notificações e mídia precisam ser pedidas em tempo de execução. */
@@ -157,6 +217,10 @@ public class SpacesActivity extends Activity {
     }
 
     private void askLink() {
+        if (!vpnActive()) {
+            status.setText("Ligue a VPN antes de abrir o link.");
+            return;
+        }
         final int target = space;
         final EditText field = new EditText(this);
         field.setHint("https://...");
