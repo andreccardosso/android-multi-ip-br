@@ -22,6 +22,19 @@ jobs:
           repository: f0restw0w/VirtualApp_16
           ref: b3c634ad7941765df3da84a207aca94b7861afae
           path: engine-source
+      - name: Bloquear instalação fora do espaço virtual
+        working-directory: engine-source
+        run: |
+          python3 - <<'PY'
+          p = 'lib/src/main/java/com/lody/virtual/client/hook/proxies/am/MethodProxies.java'
+          s = open(p, encoding='utf-8').read()
+          start = s.index('private boolean handleInstallRequest(')
+          end = s.index('private boolean handleUninstallRequest(')
+          body = s[start:end]
+          assert body.count('return false;') == 1
+          # Sem ouvinte, o pedido é descartado em vez de seguir para o instalador do celular.
+          open(p, 'w', encoding='utf-8').write(s[:start] + body.replace('return false;', 'return true;') + s[end:])
+          PY
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
