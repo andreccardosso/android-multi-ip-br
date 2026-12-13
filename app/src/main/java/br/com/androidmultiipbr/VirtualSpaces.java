@@ -1,14 +1,18 @@
 package br.com.androidmultiipbr;
 
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.net.Uri;
 import android.os.Process;
 
 import com.lody.virtual.client.core.InstallStrategy;
 import com.lody.virtual.client.core.VirtualCore;
 import com.lody.virtual.client.ipc.VActivityManager;
+import com.lody.virtual.client.ipc.VPackageManager;
 import com.lody.virtual.os.VUserInfo;
 import com.lody.virtual.os.VUserManager;
 import com.lody.virtual.remote.InstallResult;
@@ -30,6 +34,12 @@ final class VirtualSpaces {
         final String packageName;
         final String label;
         App(String packageName, String label) { this.packageName = packageName; this.label = label; }
+    }
+
+    static final class LinkTarget {
+        final String label;
+        final ComponentName component;
+        LinkTarget(String label, ComponentName component) { this.label = label; this.component = component; }
     }
 
     private VirtualSpaces() {}
@@ -118,6 +128,34 @@ final class VirtualSpaces {
         if (intent == null) throw new IllegalStateException("Este app não tem tela para abrir.");
         int result = VActivityManager.get().startActivity(intent, user);
         if (result < 0) throw new IllegalStateException("O Android recusou a abertura (código " + result + ").");
+    }
+
+    /** Apps deste espaço que sabem abrir o link (navegador ou o próprio jogo). */
+    static List<LinkTarget> linkTargets(Context context, Uri link, int space) {
+        int user = userId(space);
+        List<ResolveInfo> found = VPackageManager.get().queryIntentActivities(viewIntent(link), null, 0, user);
+        List<LinkTarget> targets = new ArrayList<>();
+        if (found == null) return targets;
+        List<App> apps = list(context, space);
+        for (ResolveInfo info : found) {
+            for (App app : apps) {
+                if (!app.packageName.equals(info.activityInfo.packageName)) continue;
+                targets.add(new LinkTarget(app.label,
+                        new ComponentName(app.packageName, info.activityInfo.name)));
+                break;
+            }
+        }
+        return targets;
+    }
+
+    static void openLink(Uri link, ComponentName target, int space) {
+        Intent intent = viewIntent(link).setComponent(target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        int result = VActivityManager.get().startActivity(intent, userId(space));
+        if (result < 0) throw new IllegalStateException("O Android recusou a abertura (código " + result + ").");
+    }
+
+    private static Intent viewIntent(Uri link) {
+        return new Intent(Intent.ACTION_VIEW, link).addCategory(Intent.CATEGORY_BROWSABLE);
     }
 
     static void remove(String packageName, int space) {

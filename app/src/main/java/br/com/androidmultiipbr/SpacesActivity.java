@@ -11,8 +11,10 @@ import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.text.InputType;
 import android.view.View;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -61,6 +63,8 @@ public class SpacesActivity extends Activity {
         root.addView(button("CLONAR APP INSTALADO", RED, v -> pickInstalledApp()));
         root.addView(button("INSTALAR ARQUIVO APK", PANEL, v -> pickApk()));
         root.addView(button("INSTALAR TESTE DE VPN NESTE ESPAÇO", RED, v -> installNetworkProbe()));
+
+        root.addView(button("ABRIR LINK NESTE ESPAÇO", PANEL, v -> askLink()));
 
         status = text("", 13, Color.LTGRAY);
         status.setPadding(0, dp(8), 0, dp(8));
@@ -150,6 +154,46 @@ public class SpacesActivity extends Activity {
                     .show()));
             list.addView(row);
         }
+    }
+
+    private void askLink() {
+        final int target = space;
+        final EditText field = new EditText(this);
+        field.setHint("https://...");
+        field.setSingleLine(true);
+        field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        new AlertDialog.Builder(this)
+                .setTitle("Abrir link no ANDROID 0" + (target + 1))
+                .setMessage("Copie o link no WhatsApp e cole aqui.")
+                .setView(field)
+                .setNegativeButton("CANCELAR", null)
+                .setPositiveButton("ABRIR", (d, w) -> openLink(field.getText().toString().trim(), target))
+                .show();
+    }
+
+    private void openLink(String typed, int target) {
+        final Uri link = Uri.parse(typed).normalizeScheme();
+        if (!("http".equals(link.getScheme()) || "https".equals(link.getScheme())) || link.getHost() == null) {
+            status.setText("Cole um link completo, começando com https://");
+            return;
+        }
+        run("Procurando quem abre o link...", () -> {
+            List<VirtualSpaces.LinkTarget> targets = VirtualSpaces.linkTargets(this, link, target);
+            if (targets.isEmpty()) {
+                throw new IllegalStateException("Nenhum app deste espaço abre o link. Clone um navegador aqui.");
+            }
+            runOnUiThread(() -> {
+                if (isFinishing()) return;
+                status.setText("");
+                String[] names = new String[targets.size()];
+                for (int i = 0; i < names.length; i++) names[i] = targets.get(i).label;
+                new AlertDialog.Builder(this)
+                        .setTitle("Abrir com")
+                        .setItems(names, (d, which) -> run("Abrindo link...",
+                                () -> VirtualSpaces.openLink(link, targets.get(which).component, target)))
+                        .show();
+            });
+        });
     }
 
     private void pickInstalledApp() {
