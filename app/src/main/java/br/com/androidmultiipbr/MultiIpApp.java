@@ -2,7 +2,9 @@ package br.com.androidmultiipbr;
 
 import android.app.Application;
 import android.content.Context;
+import android.content.Intent;
 import android.util.Log;
+import android.widget.Toast;
 
 import com.lody.virtual.client.core.VirtualCore;
 import com.lody.virtual.client.stub.VASettings;
@@ -39,9 +41,28 @@ public class MultiIpApp extends Application {
         if (engineError != null) return;
         try {
             VirtualCore.get().initialize(new VirtualCore.VirtualInitializer() {});
+            if (VirtualCore.get().isMainProcess()) listenInstallRequests();
         } catch (Throwable e) {
             Log.e("MultiIpApp", "Falha ao inicializar o motor virtual", e);
             engineError = String.valueOf(e.getMessage() == null ? e : e.getMessage());
         }
+    }
+
+    /** Registrado ao iniciar o app, para o pedido de instalação não se perder. */
+    private void listenInstallRequests() {
+        VirtualCore.get().waitForEngine();
+        VirtualCore.get().setAppRequestListener(new VirtualCore.AppRequestListener() {
+            @Override public void onRequestInstall(String path) {
+                startActivity(new Intent(MultiIpApp.this, SpacesActivity.class)
+                        .putExtra(SpacesActivity.EXTRA_INSTALL, path)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                                | Intent.FLAG_ACTIVITY_CLEAR_TOP
+                                | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+            }
+
+            @Override public void onRequestUninstall(String packageName) {
+                Toast.makeText(MultiIpApp.this, "Remova o app pela tela dos espaços.", Toast.LENGTH_LONG).show();
+            }
+        });
     }
 }

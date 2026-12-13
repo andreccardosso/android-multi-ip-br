@@ -3,7 +3,6 @@ package br.com.androidmultiipbr;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.content.Context;
 import android.content.Intent;
 import android.content.ClipData;
 import android.content.pm.PackageManager;
@@ -21,9 +20,6 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
-import android.widget.Toast;
-
-import com.lody.virtual.client.core.VirtualCore;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -39,7 +35,7 @@ import java.util.concurrent.Executors;
 public class SpacesActivity extends Activity {
     private static final int PICK_APK = 4201;
     private static final int PERMISSIONS = 4202;
-    private static final String EXTRA_INSTALL = "install_path";
+    static final String EXTRA_INSTALL = "install_path";
     private static final int RED = Color.rgb(237, 32, 40);
     private static final int PANEL = Color.rgb(29, 29, 29);
 
@@ -87,7 +83,6 @@ public class SpacesActivity extends Activity {
         setContentView(scroll);
         reload();
         if (state == null) requestClonePermissions();
-        listenInstallRequests(getApplicationContext());
         if (state == null) handleInstallRequest(getIntent());
     }
 
@@ -95,27 +90,6 @@ public class SpacesActivity extends Activity {
         super.onNewIntent(intent);
         setIntent(intent);
         handleInstallRequest(intent);
-    }
-
-    /** Sem isto, o pedido de instalação de um app clonado segue para o Android principal. */
-    private void listenInstallRequests(Context app) {
-        executor.execute(() -> {
-            if (MultiIpApp.engineError() != null) return;
-            VirtualCore.get().waitForEngine();
-            VirtualCore.get().setAppRequestListener(new VirtualCore.AppRequestListener() {
-                @Override public void onRequestInstall(String path) {
-                    app.startActivity(new Intent(app, SpacesActivity.class)
-                            .putExtra(EXTRA_INSTALL, path)
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
-                                    | Intent.FLAG_ACTIVITY_CLEAR_TOP
-                                    | Intent.FLAG_ACTIVITY_SINGLE_TOP));
-                }
-
-                @Override public void onRequestUninstall(String packageName) {
-                    Toast.makeText(app, "Remova o app pela tela dos espaços.", Toast.LENGTH_LONG).show();
-                }
-            });
-        });
     }
 
     private void handleInstallRequest(Intent intent) {
@@ -241,6 +215,10 @@ public class SpacesActivity extends Activity {
             status.setText("Cole um link completo, começando com https://");
             return;
         }
+        if (!vpnActive()) {
+            status.setText("Ligue a VPN antes de abrir o link.");
+            return;
+        }
         run("Procurando quem abre o link...", () -> {
             List<VirtualSpaces.LinkTarget> targets = VirtualSpaces.linkTargets(this, link, target);
             if (targets.isEmpty()) {
@@ -262,8 +240,15 @@ public class SpacesActivity extends Activity {
                 for (int i = 0; i < names.length; i++) names[i] = targets.get(i).label;
                 new AlertDialog.Builder(this)
                         .setTitle("Abrir com")
-                        .setItems(names, (d, which) -> run("Abrindo link...",
-                                () -> VirtualSpaces.openLink(link, targets.get(which).component, target)))
+                        .setItems(names, (d, which) -> {
+                            // A VPN pode ter caído enquanto a lista estava na tela.
+                            if (!vpnActive()) {
+                                status.setText("A VPN caiu. Ligue novamente antes de abrir o link.");
+                                return;
+                            }
+                            run("Abrindo link...",
+                                    () -> VirtualSpaces.openLink(link, targets.get(which).component, target));
+                        })
                         .show();
             });
         });
@@ -275,7 +260,7 @@ public class SpacesActivity extends Activity {
             PackageManager pm = getPackageManager();
             Intent browserIntent = new Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com"))
                     .addCategory(Intent.CATEGORY_BROWSABLE);
-            List<ResolveInfo> found = pm.queryIntentActivities(browserIntent, 0);
+            List<ResolveInfo> found = pm.queryIntentActivities(browserIntent, PackageManager.MATCH_ALL);
             found.sort((a, b) -> Collator.getInstance().compare(
                     a.loadLabel(pm).toString(), b.loadLabel(pm).toString()));
             List<ResolveInfo> browsers = new ArrayList<>();
